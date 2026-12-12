@@ -1,0 +1,540 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedOwner() {
+      return isSignedIn() && request.auth.token.email == 'digitalsoutien@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(dateKey) {
+      return dateKey is string && dateKey.size() == 10 && dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // --- Role & Status Lookups (Trusted Server Documents Only) ---
+    function hasAdminDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/adminRoles/$(request.auth.uid));
+    }
+
+    function adminDoc() {
+      return get(/databases/$(database)/documents/adminRoles/$(request.auth.uid)).data;
+    }
+
+    function isActiveAdminDoc() {
+      return hasAdminDoc() && adminDoc().isActive == true;
+    }
+
+    function isSuperAdmin() {
+      return isActiveAdminDoc() && adminDoc().role == 'SUPER_ADMIN';
+    }
+
+    function isAdminWithPerm(perm) {
+      return isSuperAdmin() || (isActiveAdminDoc() && adminDoc().role == 'ADMIN' && perm in adminDoc().permissions);
+    }
+
+    function isNotSuspended(userId) {
+      return !exists(/databases/$(database)/documents/userDirectory/$(userId))
+        || get(/databases/$(database)/documents/userDirectory/$(userId)).data.status != 'suspended';
+    }
+
+    function superAdminCountNow() {
+      return exists(/databases/$(database)/documents/platformStats/global)
+        ? get(/databases/$(database)/documents/platformStats/global).data.superAdminCount
+        : 0;
+    }
+
+    // --- Validation Blueprints: User Space ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'timezone', 'schemaVersion', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'timezone', 'schemaVersion', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 254))
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 64
+        && data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 10;
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.keys().hasAll(['uid', 'theme', 'showVerse', 'showOnboarding', 'notificationsEnabled', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'theme', 'showVerse', 'showOnboarding', 'notificationsEnabled', 'updatedAt'])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.theme in ['light', 'dark']
+        && data.showVerse is bool
+        && data.showOnboarding is bool
+        && data.notificationsEnabled is bool;
+    }
+
+    function isValidActivityRecord(data, userId, activityId) {
+      return data.keys().hasAll(['id', 'uid', 'name', 'icon', 'color', 'slots', 'days', 'isRecurring', 'isArchived', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'uid', 'name', 'icon', 'color', 'slots', 'days', 'isRecurring', 'specificDate', 'isArchived', 'reminderMinutes', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
+        && data.id == activityId
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 32
+        && data.color is string && data.color.size() == 7 && data.color.matches('^#[0-9a-fA-F]{6}$')
+        && data.slots is list && data.slots.size() <= 24 && data.slots.hasOnly([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
+        && data.days is list && data.days.size() <= 7 && data.days.hasOnly([0, 1, 2, 3, 4, 5, 6])
+        && data.isRecurring is bool
+        && (!('specificDate' in data) || data.specificDate == null || isValidDateKey(data.specificDate))
+        && data.isArchived is bool
+        && (!('reminderMinutes' in data) || data.reminderMinutes == null || (data.reminderMinutes is int && data.reminderMinutes >= 0 && data.reminderMinutes <= 1440))
+        && data.clientUpdatedAt is int && data.clientUpdatedAt >= 0;
+    }
+
+    function isValidDailyRecord(data, userId, dateKey) {
+      return data.keys().hasAll(['uid', 'date', 'timezone', 'isLocked', 'plannedActivities', 'completedMap', 'totalPlannedHours', 'totalCompletedHours', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'date', 'timezone', 'isLocked', 'plannedActivities', 'completedMap', 'totalPlannedHours', 'totalCompletedHours', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.date == dateKey
+        && isValidDateKey(data.date)
+        && data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 64
+        && data.isLocked is bool
+        && data.plannedActivities is list && data.plannedActivities.size() <= 48
+        && (data.plannedActivities.size() == 0 || (data.plannedActivities[0] is map && data.plannedActivities[0].keys().hasAll(['id', 'name', 'icon', 'color', 'slots'])))
+        && data.completedMap is map && data.completedMap.size() <= 24
+        && data.completedMap.keys().hasOnly(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23'])
+        && data.totalPlannedHours is int && data.totalPlannedHours >= 0 && data.totalPlannedHours <= 240
+        && data.totalCompletedHours is int && data.totalCompletedHours >= 0 && data.totalCompletedHours <= 24;
+    }
+
+    function isValidGoalRecord(data, userId, goalId) {
+      return data.keys().hasAll(['id', 'uid', 'title', 'targetStreakDays', 'isArchived', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'uid', 'title', 'targetStreakDays', 'isArchived', 'createdAt', 'updatedAt'])
+        && data.id == goalId
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.targetStreakDays is int && data.targetStreakDays >= 1 && data.targetStreakDays <= 3650
+        && data.isArchived is bool;
+    }
+
+    function isValidDeviceRecord(data, userId, deviceId) {
+      return data.keys().hasAll(['deviceId', 'uid', 'label', 'isStandalonePwa', 'lastSeenAt'])
+        && data.keys().hasOnly(['deviceId', 'uid', 'label', 'isStandalonePwa', 'lastSeenAt'])
+        && data.deviceId == deviceId
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 100
+        && data.isStandalonePwa is bool;
+    }
+
+    function isValidMigrationRecord(data, userId, migrationId) {
+      return data.keys().hasAll(['migrationId', 'uid', 'importedActivitiesCount', 'importedDaysCount', 'importedSlotsCount', 'createdAt'])
+        && data.keys().hasOnly(['migrationId', 'uid', 'importedActivitiesCount', 'importedDaysCount', 'importedSlotsCount', 'createdAt'])
+        && data.migrationId == migrationId
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.importedActivitiesCount is int && data.importedActivitiesCount >= 0
+        && data.importedDaysCount is int && data.importedDaysCount >= 0
+        && data.importedSlotsCount is int && data.importedSlotsCount >= 0;
+    }
+
+    // --- Validation Blueprints: Admin Space ---
+    function isValidAdminRole(data, targetUid) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'permissions', 'isActive', 'grantedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'permissions', 'isActive', 'grantedBy', 'createdAt', 'updatedAt'])
+        && data.uid == targetUid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.role in ['ADMIN', 'SUPER_ADMIN']
+        && data.permissions is list && data.permissions.size() <= 10
+        && data.permissions.hasOnly(['stats:read', 'users:read', 'users:suspend', 'users:delete', 'config:manage', 'audit:read', 'admins:manage'])
+        && data.isActive is bool
+        && data.grantedBy is string && isValidId(data.grantedBy);
+    }
+
+    function isValidUserDirectoryEntry(data, targetUid) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'status', 'createdAtMs', 'lastLoginAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'status', 'createdAtMs', 'lastLoginAtMs', 'createdAt', 'updatedAt'])
+        && data.uid == targetUid
+        && (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 254))
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role in ['USER', 'ADMIN', 'SUPER_ADMIN']
+        && data.status in ['active', 'suspended']
+        && data.createdAtMs is int && data.createdAtMs >= 0
+        && data.lastLoginAtMs is int && data.lastLoginAtMs >= 0;
+    }
+
+    function isValidPlatformConfig(data) {
+      return data.keys().hasAll(['maintenanceMode', 'maintenanceMessage', 'announcement', 'features', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['maintenanceMode', 'maintenanceMessage', 'announcement', 'features', 'updatedBy', 'updatedAt'])
+        && data.maintenanceMode is bool
+        && data.maintenanceMessage is string && data.maintenanceMessage.size() <= 500
+        && data.announcement is map
+        && data.announcement.keys().hasAll(['enabled', 'message', 'level'])
+        && data.announcement.keys().hasOnly(['enabled', 'message', 'level'])
+        && data.announcement.enabled is bool
+        && data.announcement.message is string && data.announcement.message.size() <= 500
+        && data.announcement.level in ['info', 'warning']
+        && data.features is map
+        && data.features.keys().hasAll(['registrationsEnabled', 'cloudSyncEnabled', 'statsEnabled', 'dailyVerseEnabled', 'pipEnabled'])
+        && data.features.keys().hasOnly(['registrationsEnabled', 'cloudSyncEnabled', 'statsEnabled', 'dailyVerseEnabled', 'pipEnabled'])
+        && data.features.registrationsEnabled is bool
+        && data.features.cloudSyncEnabled is bool
+        && data.features.statsEnabled is bool
+        && data.features.dailyVerseEnabled is bool
+        && data.features.pipEnabled is bool
+        && data.updatedBy is string && isValidId(data.updatedBy);
+    }
+
+    function isValidPlatformStats(data) {
+      return data.keys().hasAll(['totalUsers', 'activeUsers', 'suspendedUsers', 'superAdminCount', 'dailySignups', 'updatedAt'])
+        && data.keys().hasOnly(['totalUsers', 'activeUsers', 'suspendedUsers', 'superAdminCount', 'dailySignups', 'updatedAt'])
+        && data.totalUsers is int && data.totalUsers >= 0
+        && data.activeUsers is int && data.activeUsers >= 0
+        && data.suspendedUsers is int && data.suspendedUsers >= 0
+        && data.superAdminCount is int && data.superAdminCount >= 0
+        && data.dailySignups is map && data.dailySignups.size() <= 400;
+    }
+
+    function isValidAdminAuditLog(data, logId) {
+      return data.keys().hasAll(['logId', 'actorUid', 'actorEmail', 'actorRole', 'action', 'details', 'createdAtMs', 'createdAt'])
+        && data.keys().hasOnly(['logId', 'actorUid', 'actorEmail', 'actorRole', 'action', 'targetUid', 'details', 'createdAtMs', 'createdAt'])
+        && data.logId == logId
+        && data.actorUid == request.auth.uid
+        && data.actorEmail is string && data.actorEmail.size() <= 254
+        && data.actorRole in ['ADMIN', 'SUPER_ADMIN']
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && (!('targetUid' in data) || data.targetUid == null || (data.targetUid is string && data.targetUid.size() <= 128))
+        && data.details is string && data.details.size() >= 1 && data.details.size() <= 500
+        && data.createdAtMs is int && data.createdAtMs >= 0;
+    }
+
+    // --- Private User Collections (Strictly inaccessible to Admins/Super Admins) ---
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /profile/{profileId} {
+        allow get: if isOwner(userId) && profileId == 'main';
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isNotSuspended(userId)
+          && profileId == 'main'
+          && isValidUserProfile(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isNotSuspended(userId)
+          && profileId == 'main'
+          && isValidUserProfile(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'timezone', 'schemaVersion', 'updatedAt']);
+        allow delete: if isOwner(userId) && profileId == 'main';
+      }
+
+      match /settings/{settingsId} {
+        allow get: if isOwner(userId) && settingsId == 'preferences';
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isNotSuspended(userId)
+          && settingsId == 'preferences'
+          && isValidUserPreferences(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isNotSuspended(userId)
+          && settingsId == 'preferences'
+          && isValidUserPreferences(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'showVerse', 'showOnboarding', 'notificationsEnabled', 'updatedAt']);
+        allow delete: if isOwner(userId) && settingsId == 'preferences';
+      }
+
+      match /activities/{activityId} {
+        allow get: if isOwner(userId) && isValidId(activityId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isNotSuspended(userId)
+          && isValidId(activityId)
+          && isValidActivityRecord(incoming(), userId, activityId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isNotSuspended(userId)
+          && isValidId(activityId)
+          && isValidActivityRecord(incoming(), userId, activityId)
+          && incoming().id == existing().id
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'icon', 'color', 'slots', 'days', 'isRecurring', 'specificDate', 'reminderMinutes', 'clientUpdatedAt', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['isArchived', 'clientUpdatedAt', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isNotSuspended(userId) && isValidId(activityId);
+      }
+
+      match /dailyRecords/{dateKey} {
+        allow get: if isOwner(userId) && isValidDateKey(dateKey);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isNotSuspended(userId)
+          && isValidDateKey(dateKey)
+          && isValidDailyRecord(incoming(), userId, dateKey)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isNotSuspended(userId)
+          && isValidDateKey(dateKey)
+          && isValidDailyRecord(incoming(), userId, dateKey)
+          && existing().isLocked == false
+          && incoming().uid == existing().uid
+          && incoming().date == existing().date
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['completedMap', 'totalCompletedHours', 'plannedActivities', 'totalPlannedHours', 'timezone', 'updatedAt'])
+            || (incoming().isLocked == true && incoming().diff(existing()).affectedKeys().hasOnly(['isLocked', 'plannedActivities', 'totalPlannedHours', 'completedMap', 'totalCompletedHours', 'timezone', 'updatedAt']))
+          );
+        allow delete: if isOwner(userId) && isValidDateKey(dateKey);
+      }
+
+      match /goals/{goalId} {
+        allow get: if isOwner(userId) && isValidId(goalId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isNotSuspended(userId)
+          && isValidId(goalId)
+          && isValidGoalRecord(incoming(), userId, goalId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isNotSuspended(userId)
+          && isValidId(goalId)
+          && isValidGoalRecord(incoming(), userId, goalId)
+          && incoming().id == existing().id
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'targetStreakDays', 'isArchived', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(goalId);
+      }
+
+      match /devices/{deviceId} {
+        allow get: if isOwner(userId) && isValidId(deviceId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isNotSuspended(userId)
+          && isValidId(deviceId)
+          && isValidDeviceRecord(incoming(), userId, deviceId)
+          && incoming().lastSeenAt == request.time;
+        allow update: if isOwner(userId)
+          && isNotSuspended(userId)
+          && isValidId(deviceId)
+          && isValidDeviceRecord(incoming(), userId, deviceId)
+          && incoming().deviceId == existing().deviceId
+          && incoming().uid == existing().uid
+          && incoming().lastSeenAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'isStandalonePwa', 'lastSeenAt']);
+        allow delete: if isOwner(userId) && isValidId(deviceId);
+      }
+
+      match /migrations/{migrationId} {
+        allow get: if isOwner(userId) && isValidId(migrationId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isNotSuspended(userId)
+          && isValidId(migrationId)
+          && isValidMigrationRecord(incoming(), userId, migrationId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(migrationId);
+      }
+    }
+
+    // --- Administrative Collections ---
+    match /adminRoles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isSuperAdmin());
+      allow list: if isSuperAdmin() && resource.data.uid is string;
+
+      // Bootstrap first SUPER_ADMIN by project owner OR creation by existing SUPER_ADMIN
+      allow create: if isValidId(userId)
+        && isValidAdminRole(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isBootstrappedOwner()
+            && userId == request.auth.uid
+            && incoming().role == 'SUPER_ADMIN'
+            && incoming().isActive == true
+            && incoming().grantedBy == request.auth.uid
+            && superAdminCountNow() == 0
+            && getAfter(/databases/$(database)/documents/platformStats/global).data.superAdminCount == 1
+          )
+          || (
+            isSuperAdmin()
+            && incoming().grantedBy == request.auth.uid
+            && (
+              (incoming().role != 'SUPER_ADMIN' || incoming().isActive == false)
+              || getAfter(/databases/$(database)/documents/platformStats/global).data.superAdminCount == superAdminCountNow() + 1
+            )
+          )
+        );
+
+      allow update: if isValidId(userId)
+        && isSuperAdmin()
+        && isValidAdminRole(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().grantedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'permissions', 'isActive', 'grantedBy', 'updatedAt'])
+        && (
+          // Keep last SUPER_ADMIN protected
+          !(existing().role == 'SUPER_ADMIN' && existing().isActive == true && (incoming().role != 'SUPER_ADMIN' || incoming().isActive == false))
+          || (
+            superAdminCountNow() > 1
+            && getAfter(/databases/$(database)/documents/platformStats/global).data.superAdminCount == superAdminCountNow() - 1
+          )
+        )
+        && (
+          // If promoting to active SUPER_ADMIN, increment superAdminCount atomically
+          !(incoming().role == 'SUPER_ADMIN' && incoming().isActive == true && (existing().role != 'SUPER_ADMIN' || existing().isActive == false))
+          || getAfter(/databases/$(database)/documents/platformStats/global).data.superAdminCount == superAdminCountNow() + 1
+        );
+
+      allow delete: if isValidId(userId)
+        && isSuperAdmin()
+        && (
+          !(existing().role == 'SUPER_ADMIN' && existing().isActive == true)
+          || (
+            superAdminCountNow() > 1
+            && getAfter(/databases/$(database)/documents/platformStats/global).data.superAdminCount == superAdminCountNow() - 1
+          )
+        );
+    }
+
+    match /userDirectory/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdminWithPerm('users:read'));
+      allow list: if isAdminWithPerm('users:read') && resource.data.uid is string;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserDirectoryEntry(incoming(), userId)
+        && incoming().role == 'USER'
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isValidUserDirectoryEntry(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: User updates own display/email/lastLoginAt (never role or status)
+          (
+            isOwner(userId)
+            && isNotSuspended(userId)
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'lastLoginAtMs', 'updatedAt'])
+          )
+          // Action 2: Admin suspends/reactivates USER (Super Admin can also manage ADMIN if not last SUPER_ADMIN)
+          || (
+            (isSuperAdmin() || (isAdminWithPerm('users:suspend') && existing().role == 'USER'))
+            && incoming().role == existing().role
+            && !(existing().role == 'SUPER_ADMIN' && incoming().status == 'suspended' && superAdminCountNow() <= 1)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 3: Role change by SUPER_ADMIN or initial bootstrap owner
+          || (
+            (
+              isSuperAdmin()
+              || (isBootstrappedOwner() && userId == request.auth.uid && incoming().role == 'SUPER_ADMIN' && superAdminCountNow() == 0)
+            )
+            && incoming().status == existing().status
+            && !(existing().role == 'SUPER_ADMIN' && incoming().role != 'SUPER_ADMIN' && superAdminCountNow() <= 1)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId)
+        && (
+          (isOwner(userId) && existing().role != 'SUPER_ADMIN')
+          || (isSuperAdmin() && existing().role != 'SUPER_ADMIN')
+          || (isAdminWithPerm('users:delete') && existing().role == 'USER')
+        );
+    }
+
+    match /platformConfig/{configId} {
+      allow get: if isSignedIn() && configId == 'global';
+      allow list: if isAdminWithPerm('config:manage') && resource.data.updatedBy is string;
+      allow create: if configId == 'global'
+        && (isSuperAdmin() || isAdminWithPerm('config:manage') || (isBootstrappedOwner() && superAdminCountNow() == 0))
+        && isValidPlatformConfig(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if configId == 'global'
+        && isAdminWithPerm('config:manage')
+        && isValidPlatformConfig(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['maintenanceMode', 'maintenanceMessage', 'announcement', 'features', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /platformStats/{statsId} {
+      allow get: if statsId == 'global' && (isAdminWithPerm('stats:read') || isBootstrappedOwner());
+      allow list: if false;
+      allow create: if statsId == 'global'
+        && (isSuperAdmin() || (isBootstrappedOwner() && superAdminCountNow() == 0))
+        && isValidPlatformStats(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if statsId == 'global'
+        && (isAdminWithPerm('stats:read') || isAdminWithPerm('users:suspend') || isAdminWithPerm('users:delete') || isSuperAdmin())
+        && isValidPlatformStats(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin()
+          || incoming().superAdminCount == existing().superAdminCount
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly(['totalUsers', 'activeUsers', 'suspendedUsers', 'superAdminCount', 'dailySignups', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /adminAuditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdminWithPerm('audit:read');
+      allow list: if isAdminWithPerm('audit:read') && resource.data.actorUid is string;
+      allow create: if isValidId(logId)
+        && isActiveAdminDoc()
+        && isValidAdminAuditLog(incoming(), logId)
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

@@ -6,16 +6,22 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "lint": "tsc --noEmit"
   },
   "dependencies": {
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@tailwindcss/vite": "^4.3.5",
     "date-fns": "^3.6.0",
     "emoji-picker-react": "^4.10.0",
+    "eslint": "^10.17.0",
+    "firebase": "^13.5.0",
     "framer-motion": "^12.23.12",
     "lucide-react": "^0.541.0",
-    "recharts": "^2.12.7"
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "recharts": "^2.12.7",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@types/react": "^18.3.3",

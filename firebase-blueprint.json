@@ -1,0 +1,373 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil personnel de l'utilisateur CHRONOFLOW et métadonnées de compte.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifiant Firebase Auth de l'utilisateur."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254,
+          "description": "Adresse e-mail de l'utilisateur."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Nom affiché dans l'application."
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Fuseau horaire IANA de l'utilisateur."
+        },
+        "schemaVersion": {
+          "type": "number",
+          "description": "Version du schéma de données utilisateur."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de création serveur."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de dernière mise à jour serveur."
+        }
+      },
+      "required": ["uid", "displayName", "timezone", "schemaVersion", "createdAt", "updatedAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Préférences d'interface et de notifications d'un utilisateur.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifiant Firebase Auth du propriétaire."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"],
+          "maxLength": 10,
+          "description": "Thème visuel actif."
+        },
+        "showVerse": {
+          "type": "boolean",
+          "description": "Afficher le verset quotidien."
+        },
+        "showOnboarding": {
+          "type": "boolean",
+          "description": "Afficher le guide de démarrage."
+        },
+        "notificationsEnabled": {
+          "type": "boolean",
+          "description": "Préférence d'activation des rappels."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date de mise à jour serveur."
+        }
+      },
+      "required": ["uid", "theme", "showVerse", "showOnboarding", "notificationsEnabled", "updatedAt"]
+    },
+    "ActivityRecord": {
+      "title": "ActivityRecord",
+      "description": "Activité planifiée dans l'horloge 24h de l'utilisateur.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "icon": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "color": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "slots": {
+          "type": "array"
+        },
+        "days": {
+          "type": "array"
+        },
+        "isRecurring": {
+          "type": "boolean"
+        },
+        "specificDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "isArchived": {
+          "type": "boolean"
+        },
+        "reminderMinutes": {
+          "type": "number"
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "uid", "name", "icon", "color", "slots", "days", "isRecurring", "isArchived", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "DailyRecord": {
+      "title": "DailyRecord",
+      "description": "Instantané quotidien du programme prévu et des créneaux horaires validés.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "isLocked": {
+          "type": "boolean"
+        },
+        "plannedActivities": {
+          "type": "array"
+        },
+        "completedMap": {
+          "type": "object"
+        },
+        "totalPlannedHours": {
+          "type": "number"
+        },
+        "totalCompletedHours": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "date", "timezone", "isLocked", "plannedActivities", "completedMap", "totalPlannedHours", "totalCompletedHours", "createdAt", "updatedAt"]
+    },
+    "GoalRecord": {
+      "title": "GoalRecord",
+      "description": "Objectif personnel associé à une activité ou un rythme.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "targetStreakDays": { "type": "number" },
+        "isArchived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "title", "targetStreakDays", "isArchived", "createdAt", "updatedAt"]
+    },
+    "DeviceRecord": {
+      "title": "DeviceRecord",
+      "description": "Appareil connecté pour le suivi de synchronisation.",
+      "type": "object",
+      "properties": {
+        "deviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "isStandalonePwa": { "type": "boolean" },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deviceId", "uid", "label", "isStandalonePwa", "lastSeenAt"]
+    },
+    "MigrationRecord": {
+      "title": "MigrationRecord",
+      "description": "Journal de migration des données locales vers le cloud.",
+      "type": "object",
+      "properties": {
+        "migrationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "importedActivitiesCount": { "type": "number" },
+        "importedDaysCount": { "type": "number" },
+        "importedSlotsCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["migrationId", "uid", "importedActivitiesCount", "importedDaysCount", "importedSlotsCount", "createdAt"]
+    },
+    "AdminRoleRecord": {
+      "title": "AdminRoleRecord",
+      "description": "Attribution de rôle et permissions administratives (SUPER_ADMIN ou ADMIN).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "role": { "type": "string", "enum": ["ADMIN", "SUPER_ADMIN"], "maxLength": 20 },
+        "permissions": { "type": "array" },
+        "isActive": { "type": "boolean" },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "permissions", "isActive", "grantedBy", "createdAt", "updatedAt"]
+    },
+    "UserDirectoryEntry": {
+      "title": "UserDirectoryEntry",
+      "description": "Répertoire administratif minimal sans données privées d'activités.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["USER", "ADMIN", "SUPER_ADMIN"], "maxLength": 20 },
+        "status": { "type": "string", "enum": ["active", "suspended"], "maxLength": 20 },
+        "createdAtMs": { "type": "number" },
+        "lastLoginAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "status", "createdAtMs", "lastLoginAtMs", "createdAt", "updatedAt"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Configuration globale de CHRONOFLOW (maintenance, annonces, feature flags).",
+      "type": "object",
+      "properties": {
+        "maintenanceMode": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string", "maxLength": 500 },
+        "announcement": { "type": "object" },
+        "features": { "type": "object" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["maintenanceMode", "maintenanceMessage", "announcement", "features", "updatedBy", "updatedAt"]
+    },
+    "PlatformStats": {
+      "title": "PlatformStats",
+      "description": "Statistiques globales agrégées et compteur de Super Admins.",
+      "type": "object",
+      "properties": {
+        "totalUsers": { "type": "number" },
+        "activeUsers": { "type": "number" },
+        "suspendedUsers": { "type": "number" },
+        "superAdminCount": { "type": "number" },
+        "dailySignups": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["totalUsers", "activeUsers", "suspendedUsers", "superAdminCount", "dailySignups", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Journal immuable des opérations administratives.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "maxLength": 254 },
+        "actorRole": { "type": "string", "enum": ["ADMIN", "SUPER_ADMIN"], "maxLength": 20 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "actorUid", "actorEmail", "actorRole", "action", "details", "createdAtMs", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{profileId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil utilisateur privé (document 'main')."
+    },
+    "/users/{userId}/settings/{settingsId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Préférences utilisateur privées (document 'preferences')."
+    },
+    "/users/{userId}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityRecord" },
+      "description": "Activités planifiées de l'utilisateur."
+    },
+    "/users/{userId}/dailyRecords/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyRecord" },
+      "description": "Instantanés quotidiens et créneaux réalisés (indexés par yyyy-MM-dd)."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/GoalRecord" },
+      "description": "Objectifs personnels de l'utilisateur."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/DeviceRecord" },
+      "description": "Appareils enregistrés pour l'utilisateur."
+    },
+    "/users/{userId}/migrations/{migrationId}": {
+      "schema": { "$ref": "#/entities/MigrationRecord" },
+      "description": "Historique des migrations locales validées."
+    },
+    "/adminRoles/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRoleRecord" },
+      "description": "Attribution des rôles ADMIN et SUPER_ADMIN."
+    },
+    "/userDirectory/{userId}": {
+      "schema": { "$ref": "#/entities/UserDirectoryEntry" },
+      "description": "Annuaire administratif des comptes sans contenu privé."
+    },
+    "/platformConfig/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Paramètres globaux de la plateforme (document 'global')."
+    },
+    "/platformStats/{statsId}": {
+      "schema": { "$ref": "#/entities/PlatformStats" },
+      "description": "Métriques agrégées et compteur de Super Admins (document 'global')."
+    },
+    "/adminAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Journal immuable des opérations administratives."
+    }
+  }
+}

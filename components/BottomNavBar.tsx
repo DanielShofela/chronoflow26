@@ -6,6 +6,7 @@ import { cn } from '../utils';
 interface BottomNavBarProps {
   currentView: ViewType;
   onNavigate: (view: ViewType) => void;
+  statsEnabled?: boolean;
 }
 
 const navItems = [
@@ -15,11 +16,12 @@ const navItems = [
   { view: 'faq' as ViewType, label: 'Aide', icon: HelpCircle },
 ];
 
-export function BottomNavBar({ currentView, onNavigate }: BottomNavBarProps) {
+export function BottomNavBar({ currentView, onNavigate, statsEnabled = true }: BottomNavBarProps) {
+  const visibleItems = statsEnabled ? navItems : navItems.filter((item) => item.view !== 'stats');
   return (
     <nav className="fixed bottom-0 left-0 right-0 h-20 bg-card/80 backdrop-blur-lg border-t z-40 md:hidden">
       <div className="max-w-7xl mx-auto h-full flex">
-        {navItems.map((item) => (
+        {visibleItems.map((item) => (
           <button
             key={item.view}
             onClick={() => onNavigate(item.view)}

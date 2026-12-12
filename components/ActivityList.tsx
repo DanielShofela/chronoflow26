@@ -82,7 +82,9 @@ export function ActivityList({
                             {activity.name}
                           </h3>
                           {activity.reminderMinutes && activity.reminderMinutes > 0 && (
-                            <Bell className="w-4 h-4 text-amber-500" title={`Rappel ${activity.reminderMinutes} minutes avant.`} />
+                            <span title={`Rappel ${activity.reminderMinutes} minutes avant.`}>
+                              <Bell className="w-4 h-4 text-amber-500" />
+                            </span>
                           )}
                         </div>
                         <p className="text-sm text-muted-foreground">
