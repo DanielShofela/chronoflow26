@@ -1,13 +1,31 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback, type ReactNode } from 'react';
 import type {
+  AlarmSoundId,
   AppLocalPreferences,
   FirstDayOfWeek,
   LocalProfileExtras,
+  NotificationSoundId,
+  ReminderMode,
   TextScale,
   TimeFormat,
   UiDensity,
 } from '../types';
 import { getUserTimezone } from '../utils';
+import {
+  clampSoundVolume,
+  DEFAULT_NOTIFICATION_SOUND_ID,
+  DEFAULT_NOTIFICATION_SOUND_VOLUME,
+  isValidNotificationSoundId,
+} from '../services/notificationSoundService';
+import {
+  DEFAULT_ALARM_MAX_DURATION_SECONDS,
+  DEFAULT_ALARM_SNOOZE_MINUTES,
+  DEFAULT_ALARM_SOUND_ID,
+  DEFAULT_ALARM_SOUND_VOLUME,
+  isValidAlarmSoundId,
+  sanitizeAlarmDuration,
+  sanitizeAlarmSnoozeMinutes,
+} from '../services/alarmService';
 import { useAuth } from './AuthContext';
 
 const DEFAULT_PREFERENCES: AppLocalPreferences = {
@@ -17,7 +35,53 @@ const DEFAULT_PREFERENCES: AppLocalPreferences = {
   textScale: 'normal',
   reducedMotion: false,
   density: 'comfortable',
+  defaultReminderMode: 'alarm',
+  notificationSoundEnabled: true,
+  notificationSoundId: DEFAULT_NOTIFICATION_SOUND_ID,
+  notificationSoundVolume: DEFAULT_NOTIFICATION_SOUND_VOLUME,
+  alarmsEnabled: true,
+  alarmSoundId: DEFAULT_ALARM_SOUND_ID,
+  alarmSoundVolume: DEFAULT_ALARM_SOUND_VOLUME,
+  alarmMaxDurationSeconds: DEFAULT_ALARM_MAX_DURATION_SECONDS,
+  alarmSnoozeEnabled: true,
+  alarmSnoozeMinutes: DEFAULT_ALARM_SNOOZE_MINUTES,
 };
+
+function sanitizePreferences(saved: Partial<AppLocalPreferences>): AppLocalPreferences {
+  return {
+    timeFormat: saved.timeFormat === '12h' ? '12h' : '24h',
+    firstDayOfWeek: saved.firstDayOfWeek === 0 ? 0 : 1,
+    timezone:
+      typeof saved.timezone === 'string' && saved.timezone.trim()
+        ? saved.timezone
+        : getUserTimezone(),
+    textScale: saved.textScale === 'large' ? 'large' : 'normal',
+    reducedMotion: Boolean(saved.reducedMotion),
+    density: saved.density === 'compact' ? 'compact' : 'comfortable',
+    // Keep explicit 'notification' choice if saved; default to 'alarm' when never chosen
+    defaultReminderMode: saved.defaultReminderMode === 'notification' ? 'notification' : 'alarm',
+    notificationSoundEnabled:
+      typeof saved.notificationSoundEnabled === 'boolean'
+        ? saved.notificationSoundEnabled
+        : true,
+    notificationSoundId: isValidNotificationSoundId(saved.notificationSoundId)
+      ? saved.notificationSoundId
+      : DEFAULT_NOTIFICATION_SOUND_ID,
+    notificationSoundVolume: clampSoundVolume(saved.notificationSoundVolume),
+    alarmsEnabled: typeof saved.alarmsEnabled === 'boolean' ? saved.alarmsEnabled : true,
+    alarmSoundId: isValidAlarmSoundId(saved.alarmSoundId)
+      ? saved.alarmSoundId
+      : DEFAULT_ALARM_SOUND_ID,
+    alarmSoundVolume:
+      typeof saved.alarmSoundVolume === 'number'
+        ? clampSoundVolume(saved.alarmSoundVolume)
+        : DEFAULT_ALARM_SOUND_VOLUME,
+    alarmMaxDurationSeconds: sanitizeAlarmDuration(saved.alarmMaxDurationSeconds),
+    alarmSnoozeEnabled:
+      typeof saved.alarmSnoozeEnabled === 'boolean' ? saved.alarmSnoozeEnabled : true,
+    alarmSnoozeMinutes: sanitizeAlarmSnoozeMinutes(saved.alarmSnoozeMinutes),
+  };
+}
 
 const AVATAR_COLORS = ['#0A74EC', '#08D3EF', '#6366f1', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
 
@@ -56,12 +120,32 @@ interface AppPreferencesContextValue {
   textScale: TextScale;
   reducedMotion: boolean;
   density: UiDensity;
+  defaultReminderMode: ReminderMode;
+  notificationSoundEnabled: boolean;
+  notificationSoundId: NotificationSoundId;
+  notificationSoundVolume: number;
+  alarmsEnabled: boolean;
+  alarmSoundId: AlarmSoundId;
+  alarmSoundVolume: number;
+  alarmMaxDurationSeconds: number;
+  alarmSnoozeEnabled: boolean;
+  alarmSnoozeMinutes: number;
   setTimeFormat: (format: TimeFormat) => void;
   setFirstDayOfWeek: (day: FirstDayOfWeek) => void;
   setTimezone: (timezone: string) => void;
   setTextScale: (scale: TextScale) => void;
   setReducedMotion: (reduced: boolean) => void;
   setDensity: (density: UiDensity) => void;
+  setDefaultReminderMode: (mode: ReminderMode) => void;
+  setNotificationSoundEnabled: (enabled: boolean) => void;
+  setNotificationSoundId: (soundId: NotificationSoundId) => void;
+  setNotificationSoundVolume: (volume: number) => void;
+  setAlarmsEnabled: (enabled: boolean) => void;
+  setAlarmSoundId: (soundId: AlarmSoundId) => void;
+  setAlarmSoundVolume: (volume: number) => void;
+  setAlarmMaxDurationSeconds: (seconds: number) => void;
+  setAlarmSnoozeEnabled: (enabled: boolean) => void;
+  setAlarmSnoozeMinutes: (minutes: number) => void;
   profileExtras: LocalProfileExtras;
   updateProfileExtras: (patch: Partial<LocalProfileExtras>) => void;
 }
@@ -77,14 +161,7 @@ export function AppPreferencesProvider({ children }: { children: ReactNode }) {
 
   const [preferences, setPreferences] = useState<AppLocalPreferences>(() => {
     const saved = readJson<Partial<AppLocalPreferences>>(prefsStorageKey, {});
-    return {
-      timeFormat: saved.timeFormat === '12h' ? '12h' : '24h',
-      firstDayOfWeek: saved.firstDayOfWeek === 0 ? 0 : 1,
-      timezone: typeof saved.timezone === 'string' && saved.timezone.trim() ? saved.timezone : getUserTimezone(),
-      textScale: saved.textScale === 'large' ? 'large' : 'normal',
-      reducedMotion: Boolean(saved.reducedMotion),
-      density: saved.density === 'compact' ? 'compact' : 'comfortable',
-    };
+    return sanitizePreferences(saved);
   });
 
   const [profileExtras, setProfileExtras] = useState<LocalProfileExtras>(() => {
@@ -106,17 +183,7 @@ export function AppPreferencesProvider({ children }: { children: ReactNode }) {
   // Reload scoped state when auth user changes
   useEffect(() => {
     const savedPrefs = readJson<Partial<AppLocalPreferences>>(prefsStorageKey, {});
-    setPreferences({
-      timeFormat: savedPrefs.timeFormat === '12h' ? '12h' : '24h',
-      firstDayOfWeek: savedPrefs.firstDayOfWeek === 0 ? 0 : 1,
-      timezone:
-        typeof savedPrefs.timezone === 'string' && savedPrefs.timezone.trim()
-          ? savedPrefs.timezone
-          : getUserTimezone(),
-      textScale: savedPrefs.textScale === 'large' ? 'large' : 'normal',
-      reducedMotion: Boolean(savedPrefs.reducedMotion),
-      density: savedPrefs.density === 'compact' ? 'compact' : 'comfortable',
-    });
+    setPreferences(sanitizePreferences(savedPrefs));
 
     const defaultUsername = user?.email?.split('@')[0]?.replace(/[^a-zA-Z0-9._-]/g, '').toLowerCase() || '';
     const savedProfile = readJson<Partial<LocalProfileExtras>>(profileStorageKey, {});
@@ -204,6 +271,50 @@ export function AppPreferencesProvider({ children }: { children: ReactNode }) {
     (density: UiDensity) => updatePreferences({ density }),
     [updatePreferences]
   );
+  const setDefaultReminderMode = useCallback(
+    (defaultReminderMode: ReminderMode) => updatePreferences({ defaultReminderMode }),
+    [updatePreferences]
+  );
+  const setNotificationSoundEnabled = useCallback(
+    (notificationSoundEnabled: boolean) => updatePreferences({ notificationSoundEnabled }),
+    [updatePreferences]
+  );
+  const setNotificationSoundId = useCallback(
+    (notificationSoundId: NotificationSoundId) => updatePreferences({ notificationSoundId }),
+    [updatePreferences]
+  );
+  const setNotificationSoundVolume = useCallback(
+    (volume: number) =>
+      updatePreferences({ notificationSoundVolume: clampSoundVolume(volume) }),
+    [updatePreferences]
+  );
+  const setAlarmsEnabled = useCallback(
+    (alarmsEnabled: boolean) => updatePreferences({ alarmsEnabled }),
+    [updatePreferences]
+  );
+  const setAlarmSoundId = useCallback(
+    (alarmSoundId: AlarmSoundId) => updatePreferences({ alarmSoundId }),
+    [updatePreferences]
+  );
+  const setAlarmSoundVolume = useCallback(
+    (volume: number) =>
+      updatePreferences({ alarmSoundVolume: clampSoundVolume(volume) }),
+    [updatePreferences]
+  );
+  const setAlarmMaxDurationSeconds = useCallback(
+    (seconds: number) =>
+      updatePreferences({ alarmMaxDurationSeconds: sanitizeAlarmDuration(seconds) }),
+    [updatePreferences]
+  );
+  const setAlarmSnoozeEnabled = useCallback(
+    (alarmSnoozeEnabled: boolean) => updatePreferences({ alarmSnoozeEnabled }),
+    [updatePreferences]
+  );
+  const setAlarmSnoozeMinutes = useCallback(
+    (minutes: number) =>
+      updatePreferences({ alarmSnoozeMinutes: sanitizeAlarmSnoozeMinutes(minutes) }),
+    [updatePreferences]
+  );
 
   const value = useMemo<AppPreferencesContextValue>(
     () => ({
@@ -214,12 +325,32 @@ export function AppPreferencesProvider({ children }: { children: ReactNode }) {
       textScale: preferences.textScale,
       reducedMotion: preferences.reducedMotion,
       density: preferences.density,
+      defaultReminderMode: preferences.defaultReminderMode,
+      notificationSoundEnabled: preferences.notificationSoundEnabled,
+      notificationSoundId: preferences.notificationSoundId,
+      notificationSoundVolume: preferences.notificationSoundVolume,
+      alarmsEnabled: preferences.alarmsEnabled,
+      alarmSoundId: preferences.alarmSoundId,
+      alarmSoundVolume: preferences.alarmSoundVolume,
+      alarmMaxDurationSeconds: preferences.alarmMaxDurationSeconds,
+      alarmSnoozeEnabled: preferences.alarmSnoozeEnabled,
+      alarmSnoozeMinutes: preferences.alarmSnoozeMinutes,
       setTimeFormat,
       setFirstDayOfWeek,
       setTimezone,
       setTextScale,
       setReducedMotion,
       setDensity,
+      setDefaultReminderMode,
+      setNotificationSoundEnabled,
+      setNotificationSoundId,
+      setNotificationSoundVolume,
+      setAlarmsEnabled,
+      setAlarmSoundId,
+      setAlarmSoundVolume,
+      setAlarmMaxDurationSeconds,
+      setAlarmSnoozeEnabled,
+      setAlarmSnoozeMinutes,
       profileExtras,
       updateProfileExtras,
     }),
@@ -232,6 +363,16 @@ export function AppPreferencesProvider({ children }: { children: ReactNode }) {
       setTextScale,
       setReducedMotion,
       setDensity,
+      setDefaultReminderMode,
+      setNotificationSoundEnabled,
+      setNotificationSoundId,
+      setNotificationSoundVolume,
+      setAlarmsEnabled,
+      setAlarmSoundId,
+      setAlarmSoundVolume,
+      setAlarmMaxDurationSeconds,
+      setAlarmSnoozeEnabled,
+      setAlarmSnoozeMinutes,
       updateProfileExtras,
     ]
   );
@@ -255,6 +396,16 @@ export function useAppPreferences(): AppPreferencesContextValue {
       setTextScale: () => {},
       setReducedMotion: () => {},
       setDensity: () => {},
+      setDefaultReminderMode: () => {},
+      setNotificationSoundEnabled: () => {},
+      setNotificationSoundId: () => {},
+      setNotificationSoundVolume: () => {},
+      setAlarmsEnabled: () => {},
+      setAlarmSoundId: () => {},
+      setAlarmSoundVolume: () => {},
+      setAlarmMaxDurationSeconds: () => {},
+      setAlarmSnoozeEnabled: () => {},
+      setAlarmSnoozeMinutes: () => {},
       profileExtras: {
         username: '',
         avatarMode: 'initials',

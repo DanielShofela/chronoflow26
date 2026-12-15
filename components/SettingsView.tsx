@@ -2,29 +2,36 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Accessibility,
+  AlarmClock,
   ArrowLeft,
   Bell,
   BookOpen,
   Calendar,
+  Check,
   Clock,
   Database,
   Download,
   Globe,
   HelpCircle,
+  Info,
   Languages,
   Monitor,
   Moon,
   Palette,
   Pin,
+  Play,
   RotateCcw,
   ShieldCheck,
   Smartphone,
   Sun,
+  Timer,
   Trash2,
   UploadCloud,
   UserCheck,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
-import type { SyncStatus, ThemeMode } from '../types';
+import type { AlarmSoundId, NotificationSoundId, SyncStatus, ThemeMode } from '../types';
 import { cn, getUserTimezone } from '../utils';
 import { useTheme } from '../hooks/useTheme';
 import { useAppPreferences } from '../contexts/AppPreferencesContext';
@@ -35,6 +42,20 @@ import {
   requestSystemNotificationPermission,
   sendTestNotification,
 } from '../services/notificationService';
+import {
+  getAudioSoundCapabilities,
+  NOTIFICATION_SOUND_PRESETS,
+  playNotificationChime,
+  unlockAudioContext,
+} from '../services/notificationSoundService';
+import {
+  ALARM_DURATION_OPTIONS,
+  ALARM_SNOOZE_OPTIONS,
+  ALARM_SOUND_PRESETS,
+  getAlarmCapabilities,
+  previewAlarmSound,
+  stopAlarmRingtone,
+} from '../services/alarmService';
 import { SettingsInstallSection } from './SettingsInstallSection';
 import { FaqView } from './FaqView';
 import { ConfirmationDialog } from './ConfirmationDialog';
@@ -73,6 +94,7 @@ interface SettingsViewProps {
   onThemeResolvedSync: (theme: 'light' | 'dark') => Promise<void> | void;
   pwaInstall?: ReturnType<typeof usePWAInstall>;
   onOpenInstallGuide?: () => void;
+  onTestAlarm?: () => Promise<void> | void;
   initialCategory?: SettingsCategoryId;
 }
 
@@ -132,6 +154,7 @@ export function SettingsView({
   onThemeResolvedSync,
   pwaInstall,
   onOpenInstallGuide,
+  onTestAlarm,
   initialCategory = 'appearance',
 }: SettingsViewProps) {
   const { user, isCloudReady } = useAuth();
@@ -143,16 +166,42 @@ export function SettingsView({
     textScale,
     reducedMotion,
     density,
+    defaultReminderMode,
+    notificationSoundEnabled,
+    notificationSoundId,
+    notificationSoundVolume,
+    alarmsEnabled,
+    alarmSoundId,
+    alarmSoundVolume,
+    alarmMaxDurationSeconds,
+    alarmSnoozeEnabled,
+    alarmSnoozeMinutes,
     setTimeFormat,
     setFirstDayOfWeek,
     setTimezone,
     setTextScale,
     setReducedMotion,
     setDensity,
+    setDefaultReminderMode,
+    setNotificationSoundEnabled,
+    setNotificationSoundId,
+    setNotificationSoundVolume,
+    setAlarmsEnabled,
+    setAlarmSoundId,
+    setAlarmSoundVolume,
+    setAlarmMaxDurationSeconds,
+    setAlarmSnoozeEnabled,
+    setAlarmSnoozeMinutes,
   } = useAppPreferences();
 
   const [activeCategory, setActiveCategory] = useState<SettingsCategoryId>(initialCategory);
   const [notifCapabilities, setNotifCapabilities] = useState(() => getNotificationCapabilities());
+  const [audioCapabilities, setAudioCapabilities] = useState(() => getAudioSoundCapabilities());
+  const [alarmCapabilities, setAlarmCapabilities] = useState(() => getAlarmCapabilities());
+  const [playingSoundId, setPlayingSoundId] = useState<NotificationSoundId | null>(null);
+  const [playingAlarmSoundId, setPlayingAlarmSoundId] = useState<AlarmSoundId | null>(null);
+  const [soundFeedback, setSoundFeedback] = useState<string | null>(null);
+  const [alarmPreviewFeedback, setAlarmPreviewFeedback] = useState<string | null>(null);
   const [testNotifFeedback, setTestNotifFeedback] = useState<string | null>(null);
   const [confirmEmptyTrashOpen, setConfirmEmptyTrashOpen] = useState(false);
   const [confirmResetGuestOpen, setConfirmResetGuestOpen] = useState(false);
@@ -163,6 +212,8 @@ export function SettingsView({
 
   const refreshNotifCapabilities = useCallback(() => {
     setNotifCapabilities(getNotificationCapabilities());
+    setAudioCapabilities(getAudioSoundCapabilities());
+    setAlarmCapabilities(getAlarmCapabilities());
   }, []);
 
   useEffect(() => {
@@ -215,12 +266,111 @@ export function SettingsView({
 
   const handleTestNotification = async () => {
     setTestNotifFeedback(null);
-    const sent = await sendTestNotification();
-    setTestNotifFeedback(
-      sent
-        ? 'Notification de test envoyée sur cet appareil.'
-        : 'Impossible d’afficher la notification sur cet appareil.'
-    );
+    await unlockAudioContext();
+    const { delivered, customChimePlayed } = await sendTestNotification({
+      soundEnabled: notificationSoundEnabled,
+      soundId: notificationSoundId,
+      soundVolume: notificationSoundVolume,
+    });
+    refreshNotifCapabilities();
+    if (!delivered) {
+      setTestNotifFeedback('Impossible d’afficher la notification sur cet appareil.');
+    } else if (!notificationSoundEnabled || notificationSoundVolume <= 0) {
+      setTestNotifFeedback('Notification de test envoyée (son désactivé).');
+    } else if (customChimePlayed) {
+      setTestNotifFeedback('Notification de test envoyée avec votre sonorité CHRONOFLOW.');
+    } else {
+      setTestNotifFeedback(
+        'Notification système envoyée. Activez le volume ou autorisez l’audio Web pour entendre la sonorité personnalisée.'
+      );
+    }
+  };
+
+  const handlePreviewSound = async (soundId: NotificationSoundId) => {
+    setSoundFeedback(null);
+    const previewVolume = notificationSoundVolume > 0 ? notificationSoundVolume : 0.7;
+    const status = await unlockAudioContext();
+    if (status === 'unsupported') {
+      setSoundFeedback('L’audio Web n’est pas supporté sur ce navigateur.');
+      refreshNotifCapabilities();
+      return;
+    }
+    setPlayingSoundId(soundId);
+    const played = await playNotificationChime({
+      soundId,
+      volume: previewVolume,
+      isPreview: true,
+    });
+    refreshNotifCapabilities();
+    setTimeout(() => {
+      setPlayingSoundId((prev) => (prev === soundId ? null : prev));
+    }, 900);
+
+    if (!played) {
+      setSoundFeedback(
+        'Lecture bloquée par le navigateur. Touchez à nouveau « Écouter » ou « Activer l’audio ».'
+      );
+    } else if (notificationSoundVolume <= 0) {
+      setSoundFeedback('Aperçu joué à 70 % car le volume configuré est actuellement à 0 %.');
+    }
+  };
+
+  const handleUnlockAudio = async () => {
+    setSoundFeedback(null);
+    setAlarmPreviewFeedback(null);
+    const status = await unlockAudioContext();
+    refreshNotifCapabilities();
+    if (status === 'running') {
+      setSoundFeedback('Audio Web activé sur cet appareil.');
+    } else if (status === 'unsupported') {
+      setSoundFeedback('L’audio Web n’est pas pris en charge par ce navigateur.');
+    } else {
+      setSoundFeedback(
+        'Le navigateur attend une interaction directe ou bloque la lecture audio.'
+      );
+    }
+  };
+
+  const handlePreviewAlarmSound = async (soundId: AlarmSoundId) => {
+    setAlarmPreviewFeedback(null);
+    const status = await unlockAudioContext();
+    if (status === 'unsupported') {
+      setAlarmPreviewFeedback('L’audio Web n’est pas supporté sur ce navigateur.');
+      refreshNotifCapabilities();
+      return;
+    }
+
+    setPlayingAlarmSoundId(soundId);
+    const played = await previewAlarmSound({
+      soundId,
+      volume: alarmSoundVolume > 0 ? alarmSoundVolume : 0.75,
+    });
+    refreshNotifCapabilities();
+
+    window.setTimeout(() => {
+      setPlayingAlarmSoundId((prev) => (prev === soundId ? null : prev));
+    }, 3800);
+
+    if (!played) {
+      setAlarmPreviewFeedback(
+        'Lecture bloquée par le navigateur. Touchez à nouveau « Écouter ».'
+      );
+    } else if (alarmSoundVolume <= 0) {
+      setAlarmPreviewFeedback(
+        'Aperçu joué à 75 % car le volume d’alarme configuré est actuellement à 0 %.'
+      );
+    }
+  };
+
+  const handleLaunchTestAlarm = async () => {
+    setAlarmPreviewFeedback(null);
+    stopAlarmRingtone();
+    setPlayingAlarmSoundId(null);
+    await unlockAudioContext();
+    refreshNotifCapabilities();
+    if (onTestAlarm) {
+      await onTestAlarm();
+    }
   };
 
   const handleTimezoneChange = (nextTz: string) => {
@@ -426,13 +576,13 @@ export function SettingsView({
             </section>
           )}
 
-          {/* B. Notifications */}
+          {/* B. Notifications & Alarmes */}
           {activeCategory === 'notifications' && (
             <section className="p-4 sm:p-6 rounded-2xl border bg-card space-y-5 sm:space-y-6">
               <div>
-                <h3 className="text-lg font-semibold">Notifications</h3>
+                <h3 className="text-lg font-semibold">Notifications et alarmes</h3>
                 <p className="text-sm text-muted-foreground mt-0.5">
-                  Gérez les rappels automatiques avant vos créneaux planifiés.
+                  Choisissez entre rappels discrets et alarmes insistantes avant vos créneaux planifiés.
                 </p>
               </div>
 
@@ -467,6 +617,92 @@ export function SettingsView({
                 </button>
               </div>
 
+              {/* Choix du mode de rappel par défaut */}
+              <div className="space-y-3 pb-5 border-b">
+                <div>
+                  <h4 className="text-sm font-semibold">Mode de rappel par défaut</h4>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Appliqué automatiquement aux nouvelles activités et aux rappels réglés sur « Par défaut ».
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setDefaultReminderMode('alarm')}
+                    aria-pressed={defaultReminderMode === 'alarm'}
+                    className={cn(
+                      'p-3.5 rounded-xl border text-left transition-colors flex items-start gap-3 min-h-[76px]',
+                      defaultReminderMode === 'alarm'
+                        ? 'border-primary bg-primary/8'
+                        : 'bg-background hover:bg-muted/50'
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'mt-0.5 w-8 h-8 rounded-lg border flex items-center justify-center shrink-0',
+                        defaultReminderMode === 'alarm'
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'bg-muted/50 text-muted-foreground'
+                      )}
+                    >
+                      <AlarmClock className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-foreground">
+                          Alarme
+                        </span>
+                        <span className="text-[11px] font-medium text-primary">
+                          Par défaut
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-1 leading-snug">
+                        Sonnerie insistante répétée et interface dédiée avec « Arrêter » et « Reporter ».
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setDefaultReminderMode('notification')}
+                    aria-pressed={defaultReminderMode === 'notification'}
+                    className={cn(
+                      'p-3.5 rounded-xl border text-left transition-colors flex items-start gap-3 min-h-[76px]',
+                      defaultReminderMode === 'notification'
+                        ? 'border-primary bg-primary/8'
+                        : 'bg-background hover:bg-muted/50'
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'mt-0.5 w-8 h-8 rounded-lg border flex items-center justify-center shrink-0',
+                        defaultReminderMode === 'notification'
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'bg-muted/50 text-muted-foreground'
+                      )}
+                    >
+                      <Bell className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-foreground">
+                          Notification
+                        </span>
+                        {defaultReminderMode === 'notification' && (
+                          <span className="text-[11px] font-medium text-primary">
+                            Actif
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-1 leading-snug">
+                        Notification système discrète avec un son court optionnel, sans sonnerie prolongée.
+                      </p>
+                    </div>
+                  </button>
+                </div>
+              </div>
+
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -488,12 +724,12 @@ export function SettingsView({
                       {notifCapabilities.detailMessage}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {notifCapabilities.supported && notifCapabilities.permission === 'default' && (
                       <button
                         type="button"
                         onClick={() => void handleRequestNotifPermission()}
-                        className="min-h-[40px] px-4 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90"
+                        className="min-h-[42px] px-4 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90"
                       >
                         Autoriser sur cet appareil
                       </button>
@@ -502,9 +738,9 @@ export function SettingsView({
                       <button
                         type="button"
                         onClick={() => void handleTestNotification()}
-                        className="min-h-[40px] px-4 rounded-xl border bg-background text-xs font-semibold hover:bg-muted"
+                        className="min-h-[42px] px-4 rounded-xl border bg-background text-xs font-semibold hover:bg-muted"
                       >
-                        Envoyer un test
+                        Tester la notification
                       </button>
                     )}
                   </div>
@@ -514,9 +750,512 @@ export function SettingsView({
                 )}
               </div>
 
+              {/* Sous-section Son des notifications (Mode Notification) */}
+              <div className="pt-5 border-t space-y-5">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    {notificationSoundEnabled ? (
+                      <Volume2 className="w-5 h-5 text-primary mt-0.5 shrink-0" />
+                    ) : (
+                      <VolumeX className="w-5 h-5 text-muted-foreground mt-0.5 shrink-0" />
+                    )}
+                    <div>
+                      <h4 className="text-sm font-semibold">Son des notifications (Mode Notification)</h4>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {notificationSoundEnabled
+                          ? notificationsEnabled
+                            ? 'Chaque rappel en mode Notification déclenche un son court et doux.'
+                            : 'Sonorité configurée (les rappels généraux sont actuellement coupés).'
+                          : 'Les notifications restent silencieuses (aucun son court demandé).'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-label="Activer le son des notifications"
+                    aria-checked={notificationSoundEnabled}
+                    onClick={() => setNotificationSoundEnabled(!notificationSoundEnabled)}
+                    className={cn(
+                      'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200',
+                      notificationSoundEnabled ? 'bg-primary' : 'bg-muted-foreground/40'
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200',
+                        notificationSoundEnabled ? 'translate-x-5' : 'translate-x-0'
+                      )}
+                    />
+                  </button>
+                </div>
+
+                {/* Choix de la sonorité + aperçu */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs sm:text-sm font-medium">
+                      Choisir une sonorité
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => void handlePreviewSound(notificationSoundId)}
+                      disabled={!audioCapabilities.audioApiSupported}
+                      className="min-h-[38px] px-3 rounded-xl border bg-background hover:bg-muted text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Play className="w-3.5 h-3.5 text-primary" />
+                      Tester le son
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {NOTIFICATION_SOUND_PRESETS.map((preset) => {
+                      const selected = notificationSoundId === preset.id;
+                      const isPlaying = playingSoundId === preset.id;
+                      return (
+                        <div
+                          key={preset.id}
+                          className={cn(
+                            'rounded-xl border p-3 transition-colors flex items-center justify-between gap-2.5',
+                            selected
+                              ? 'border-primary bg-primary/8'
+                              : 'bg-background hover:bg-muted/50',
+                            !notificationSoundEnabled && 'opacity-70'
+                          )}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setNotificationSoundId(preset.id)}
+                            className="flex-1 min-w-0 text-left flex items-start gap-2.5 min-h-[40px]"
+                            aria-pressed={selected}
+                          >
+                            <span
+                              className={cn(
+                                'mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0',
+                                selected
+                                  ? 'border-primary bg-primary text-primary-foreground'
+                                  : 'border-muted-foreground/40'
+                              )}
+                            >
+                              {selected && <Check className="w-2.5 h-2.5" />}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-xs sm:text-sm font-semibold text-foreground">
+                                  {preset.name}
+                                </span>
+                                {preset.isDefault && (
+                                  <span className="text-[10px] font-medium text-primary">
+                                    · Par défaut
+                                  </span>
+                                )}
+                                <span className="text-[11px] text-muted-foreground tabular-nums">
+                                  ({preset.durationLabel})
+                                </span>
+                              </div>
+                              <p className="text-xs text-muted-foreground mt-0.5 leading-snug">
+                                {preset.description}
+                              </p>
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => void handlePreviewSound(preset.id)}
+                            disabled={!audioCapabilities.audioApiSupported}
+                            aria-label={`Écouter ${preset.name}`}
+                            className={cn(
+                              'min-h-[38px] px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 shrink-0 transition-colors disabled:opacity-50',
+                              isPlaying
+                                ? 'border-primary bg-primary text-primary-foreground'
+                                : 'bg-card hover:bg-muted text-foreground'
+                            )}
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                            <span>{isPlaying ? 'Lecture...' : 'Écouter'}</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Volume */}
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="notification-sound-volume" className="text-xs sm:text-sm font-medium">
+                      Volume de la sonorité
+                    </label>
+                    <span className="text-xs font-semibold tabular-nums text-foreground">
+                      {Math.round(notificationSoundVolume * 100)} %
+                    </span>
+                  </div>
+                  <input
+                    id="notification-sound-volume"
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={Math.round(notificationSoundVolume * 100)}
+                    onChange={(e) => setNotificationSoundVolume(Number(e.target.value) / 100)}
+                    disabled={!notificationSoundEnabled}
+                    className="w-full h-2 rounded-lg accent-primary cursor-pointer disabled:opacity-50"
+                  />
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    {audioCapabilities.volumeControlNote}
+                  </p>
+                </div>
+
+                {soundFeedback && (
+                  <p className="text-xs font-medium text-primary">{soundFeedback}</p>
+                )}
+
+                {/* Capacités audio réelles selon l'appareil */}
+                <div className="p-3.5 sm:p-4 rounded-xl bg-muted/40 border space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-start gap-2 min-w-0">
+                      <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                      <p className="text-xs font-semibold text-foreground leading-snug">
+                        {audioCapabilities.platformSummary} ·{' '}
+                        <span
+                          className={cn(
+                            audioCapabilities.audioState === 'running'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : audioCapabilities.audioState === 'unsupported'
+                              ? 'text-destructive'
+                              : 'text-amber-600 dark:text-amber-400'
+                          )}
+                        >
+                          {audioCapabilities.audioState === 'running'
+                            ? 'Audio Web autorisé et prêt'
+                            : audioCapabilities.audioState === 'unsupported'
+                            ? 'Audio Web non supporté'
+                            : 'Interaction requise pour l’audio Web'}
+                        </span>
+                      </p>
+                    </div>
+                    {audioCapabilities.audioState === 'suspended' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleUnlockAudio()}
+                        className="min-h-[36px] px-3 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 shrink-0"
+                      >
+                        Activer l’audio
+                      </button>
+                    )}
+                  </div>
+
+                  <ul className="space-y-1.5 text-xs text-muted-foreground leading-relaxed">
+                    <li>
+                      <strong className="text-foreground">Application ouverte :</strong>{' '}
+                      {audioCapabilities.openAppNote}
+                    </li>
+                    <li>
+                      <strong className="text-foreground">En arrière-plan / PWA :</strong>{' '}
+                      {audioCapabilities.backgroundNote}
+                    </li>
+                    <li>
+                      <strong className="text-foreground">Application fermée :</strong>{' '}
+                      {audioCapabilities.closedAppNote}
+                    </li>
+                  </ul>
+                </div>
+              </div>
+
+              {/* Sous-section dédiée : Alarmes (Mode Alarme) */}
+              <div className="pt-5 border-t space-y-5">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <AlarmClock
+                      className={cn(
+                        'w-5 h-5 mt-0.5 shrink-0',
+                        alarmsEnabled ? 'text-primary' : 'text-muted-foreground'
+                      )}
+                    />
+                    <div>
+                      <h4 className="text-sm font-semibold">Alarmes (Mode Alarme)</h4>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {alarmsEnabled
+                          ? 'Déclenche une sonnerie insistante répétée et une fenêtre d’alarme jusqu’à votre action ou la durée maximale.'
+                          : 'Alarmes désactivées : les rappels configurés en Alarme basculeront vers une notification discrète.'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-label="Activer les alarmes"
+                    aria-checked={alarmsEnabled}
+                    onClick={() => setAlarmsEnabled(!alarmsEnabled)}
+                    className={cn(
+                      'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200',
+                      alarmsEnabled ? 'bg-primary' : 'bg-muted-foreground/40'
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200',
+                        alarmsEnabled ? 'translate-x-5' : 'translate-x-0'
+                      )}
+                    />
+                  </button>
+                </div>
+
+                {/* Test complet de l'alarme */}
+                <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl border bg-muted/30">
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-medium text-foreground">
+                      Tester l’interface et la sonnerie d’alarme
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Ouvre l’alerte d’alarme complète avec les boutons « Arrêter » et « Reporter ».
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleLaunchTestAlarm()}
+                    className="min-h-[40px] px-4 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 inline-flex items-center gap-2 shrink-0"
+                  >
+                    <AlarmClock className="w-3.5 h-3.5" />
+                    Tester l’alarme
+                  </button>
+                </div>
+
+                {/* Choix de la sonnerie d'alarme */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs sm:text-sm font-medium">
+                      Sonnerie de l’alarme
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => void handlePreviewAlarmSound(alarmSoundId)}
+                      disabled={!audioCapabilities.audioApiSupported}
+                      className="min-h-[38px] px-3 rounded-xl border bg-background hover:bg-muted text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Play className="w-3.5 h-3.5 text-primary" />
+                      Tester la sonnerie
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {ALARM_SOUND_PRESETS.map((preset) => {
+                      const selected = alarmSoundId === preset.id;
+                      const isPlaying = playingAlarmSoundId === preset.id;
+                      return (
+                        <div
+                          key={preset.id}
+                          className={cn(
+                            'rounded-xl border p-3 transition-colors flex items-center justify-between gap-2.5',
+                            selected
+                              ? 'border-primary bg-primary/8'
+                              : 'bg-background hover:bg-muted/50',
+                            !alarmsEnabled && 'opacity-70'
+                          )}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setAlarmSoundId(preset.id)}
+                            className="flex-1 min-w-0 text-left flex items-start gap-2.5 min-h-[40px]"
+                            aria-pressed={selected}
+                          >
+                            <span
+                              className={cn(
+                                'mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0',
+                                selected
+                                  ? 'border-primary bg-primary text-primary-foreground'
+                                  : 'border-muted-foreground/40'
+                              )}
+                            >
+                              {selected && <Check className="w-2.5 h-2.5" />}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-xs sm:text-sm font-semibold text-foreground">
+                                  {preset.name}
+                                </span>
+                                {preset.isDefault && (
+                                  <span className="text-[10px] font-medium text-primary">
+                                    · Par défaut
+                                  </span>
+                                )}
+                                <span className="text-[11px] text-muted-foreground tabular-nums">
+                                  ({preset.cadenceLabel})
+                                </span>
+                              </div>
+                              <p className="text-xs text-muted-foreground mt-0.5 leading-snug">
+                                {preset.description}
+                              </p>
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => void handlePreviewAlarmSound(preset.id)}
+                            disabled={!audioCapabilities.audioApiSupported}
+                            aria-label={`Écouter ${preset.name}`}
+                            className={cn(
+                              'min-h-[38px] px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 shrink-0 transition-colors disabled:opacity-50',
+                              isPlaying
+                                ? 'border-primary bg-primary text-primary-foreground'
+                                : 'bg-card hover:bg-muted text-foreground'
+                            )}
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                            <span>{isPlaying ? 'Lecture...' : 'Écouter'}</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {alarmPreviewFeedback && (
+                    <p className="text-xs font-medium text-primary">{alarmPreviewFeedback}</p>
+                  )}
+                </div>
+
+                {/* Volume de l'alarme */}
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="alarm-sound-volume" className="text-xs sm:text-sm font-medium">
+                      Volume de l’alarme
+                    </label>
+                    <span className="text-xs font-semibold tabular-nums text-foreground">
+                      {Math.round(alarmSoundVolume * 100)} %
+                    </span>
+                  </div>
+                  <input
+                    id="alarm-sound-volume"
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={Math.round(alarmSoundVolume * 100)}
+                    onChange={(e) => setAlarmSoundVolume(Number(e.target.value) / 100)}
+                    disabled={!alarmsEnabled}
+                    className="w-full h-2 rounded-lg accent-primary cursor-pointer disabled:opacity-50"
+                  />
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    {audioCapabilities.volumeControlNote}
+                  </p>
+                </div>
+
+                {/* Durée maximale de sonnerie */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <Timer className="w-4 h-4 text-primary shrink-0" />
+                    <label className="text-xs sm:text-sm font-medium">
+                      Durée maximale de sonnerie
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {ALARM_DURATION_OPTIONS.map((opt) => {
+                      const active = alarmMaxDurationSeconds === opt.seconds;
+                      return (
+                        <button
+                          key={opt.seconds}
+                          type="button"
+                          onClick={() => setAlarmMaxDurationSeconds(opt.seconds)}
+                          disabled={!alarmsEnabled}
+                          className={cn(
+                            'min-h-[42px] px-3 rounded-xl border text-xs sm:text-sm font-semibold tabular-nums transition-colors disabled:opacity-50',
+                            active
+                              ? 'bg-primary text-primary-foreground border-primary'
+                              : 'bg-background hover:bg-muted text-foreground'
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    L’alarme s’arrête automatiquement après cette durée si vous ne l’avez pas arrêtée ou reportée.
+                  </p>
+                </div>
+
+                {/* Option Reporter (Snooze) */}
+                <div className="space-y-3 pt-1">
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <p className="text-xs sm:text-sm font-medium">Autoriser le report (« Reporter »)</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Permet de suspendre temporairement l’alarme et de la relancer quelques minutes plus tard.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-label="Autoriser le report d'alarme"
+                      aria-checked={alarmSnoozeEnabled}
+                      onClick={() => setAlarmSnoozeEnabled(!alarmSnoozeEnabled)}
+                      disabled={!alarmsEnabled}
+                      className={cn(
+                        'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 disabled:opacity-50',
+                        alarmSnoozeEnabled ? 'bg-primary' : 'bg-muted-foreground/40'
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200',
+                          alarmSnoozeEnabled ? 'translate-x-5' : 'translate-x-0'
+                        )}
+                      />
+                    </button>
+                  </div>
+
+                  {alarmSnoozeEnabled && (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {ALARM_SNOOZE_OPTIONS.map((opt) => {
+                        const active = alarmSnoozeMinutes === opt.minutes;
+                        return (
+                          <button
+                            key={opt.minutes}
+                            type="button"
+                            onClick={() => setAlarmSnoozeMinutes(opt.minutes)}
+                            disabled={!alarmsEnabled}
+                            className={cn(
+                              'min-h-[42px] px-3 rounded-xl border text-xs sm:text-sm font-semibold tabular-nums transition-colors disabled:opacity-50',
+                              active
+                                ? 'bg-primary text-primary-foreground border-primary'
+                                : 'bg-background hover:bg-muted text-foreground'
+                            )}
+                          >
+                            Reporter de {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Capacités réelles d'alarme selon l'appareil */}
+                <div className="p-3.5 sm:p-4 rounded-xl bg-muted/40 border space-y-2.5">
+                  <div className="flex items-start gap-2">
+                    <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                    <p className="text-xs font-semibold text-foreground leading-snug">
+                      Fonctionnement de l’alarme selon l’état de l’application
+                      {alarmCapabilities.vibrationSupported && ' · Vibration prise en charge'}
+                    </p>
+                  </div>
+                  <ul className="space-y-1.5 text-xs text-muted-foreground leading-relaxed">
+                    <li>
+                      <strong className="text-foreground">Application ouverte :</strong>{' '}
+                      {alarmCapabilities.openAppBehavior}
+                    </li>
+                    <li>
+                      <strong className="text-foreground">En arrière-plan / PWA :</strong>{' '}
+                      {alarmCapabilities.backgroundBehavior}
+                    </li>
+                    <li>
+                      <strong className="text-foreground">Application fermée :</strong>{' '}
+                      {alarmCapabilities.closedAppBehavior}
+                    </li>
+                  </ul>
+                </div>
+              </div>
+
               <div className="pt-4 border-t flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-muted-foreground">
-                  Le délai de rappel individuel (5 min à 1 h avant) se règle sur chaque activité.
+                  Le délai (5 min à 1 h avant) et le mode (Par défaut, Alarme ou Notification) se règlent aussi sur chaque activité.
                 </p>
                 <button
                   type="button"

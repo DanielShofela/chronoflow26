@@ -1,7 +1,18 @@
-import type { Activity } from '../types';
+import type { Activity, NotificationSoundId } from '../types';
 import { getUserTimezone } from '../utils';
+import {
+  DEFAULT_NOTIFICATION_SOUND_ID,
+  DEFAULT_NOTIFICATION_SOUND_VOLUME,
+  playNotificationChime,
+} from './notificationSoundService';
 
 const SENT_REMINDERS_STORAGE_KEY = 'chronoflow_sent_reminders_v1';
+
+export interface NotificationSoundSettings {
+  soundEnabled: boolean;
+  soundId: NotificationSoundId;
+  soundVolume: number;
+}
 
 export interface NotificationCapabilities {
   supported: boolean;
@@ -95,6 +106,8 @@ export async function showSystemNotification(params: {
   title: string;
   body: string;
   tag: string;
+  silent?: boolean;
+  requireInteraction?: boolean;
 }): Promise<boolean> {
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return false;
@@ -103,14 +116,18 @@ export async function showSystemNotification(params: {
     return false;
   }
 
-  const options: NotificationOptions & { renotify?: boolean } = {
+  const baseOptions: NotificationOptions & { renotify?: boolean } = {
     body: params.body,
     icon: '/icon-192x192.png',
     badge: '/icon-192x192.png',
     tag: params.tag,
-    renotify: false,
+    renotify: Boolean(params.requireInteraction),
+    requireInteraction: Boolean(params.requireInteraction),
     data: { url: '/' },
   };
+
+  const optionsWithSilent: NotificationOptions & { renotify?: boolean } =
+    typeof params.silent === 'boolean' ? { ...baseOptions, silent: params.silent } : baseOptions;
 
   if ('serviceWorker' in navigator) {
     try {
@@ -119,8 +136,14 @@ export async function showSystemNotification(params: {
         new Promise<null>((resolve) => setTimeout(() => resolve(null), 1200)),
       ]);
       if (registration && typeof registration.showNotification === 'function') {
-        await registration.showNotification(params.title, options);
-        return true;
+        try {
+          await registration.showNotification(params.title, optionsWithSilent);
+          return true;
+        } catch {
+          // Some browsers disallow silent option combinations; retry without silent
+          await registration.showNotification(params.title, baseOptions);
+          return true;
+        }
       }
     } catch {
       // Fallback to Window Notification API below
@@ -129,10 +152,16 @@ export async function showSystemNotification(params: {
 
   try {
     // eslint-disable-next-line no-new
-    new Notification(params.title, options);
+    new Notification(params.title, optionsWithSilent);
     return true;
   } catch {
-    return false;
+    try {
+      // eslint-disable-next-line no-new
+      new Notification(params.title, baseOptions);
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
 
@@ -181,9 +210,44 @@ export function markReminderSent(key: string): void {
   }
 }
 
+async function resolveNotificationSoundDelivery(
+  soundSettings?: NotificationSoundSettings,
+  isPreview = false
+): Promise<{ suppressSystemSound: boolean; customChimePlayed: boolean }> {
+  const settings: NotificationSoundSettings = soundSettings ?? {
+    soundEnabled: true,
+    soundId: DEFAULT_NOTIFICATION_SOUND_ID,
+    soundVolume: DEFAULT_NOTIFICATION_SOUND_VOLUME,
+  };
+
+  if (!settings.soundEnabled || settings.soundVolume <= 0) {
+    // User turned off sound: ask OS notification to stay silent
+    return { suppressSystemSound: true, customChimePlayed: false };
+  }
+
+  const isForeground =
+    typeof document !== 'undefined' && document.visibilityState === 'visible';
+
+  if (isForeground) {
+    const played = await playNotificationChime({
+      soundId: settings.soundId,
+      volume: settings.soundVolume,
+      isPreview,
+    });
+    if (played) {
+      // Custom ChronoFlow chime already played cleanly -> suppress OS double beep where supported
+      return { suppressSystemSound: true, customChimePlayed: true };
+    }
+  }
+
+  // App is in background or audio requires a user gesture: let OS/PWA handle sound naturally
+  return { suppressSystemSound: false, customChimePlayed: false };
+}
+
 export async function sendActivityReminderNotification(
   activity: Activity,
-  hour: number
+  hour: number,
+  soundSettings?: NotificationSoundSettings
 ): Promise<boolean> {
   const startLabel = `${String(hour).padStart(2, '0')}h00`;
   const mins = activity.reminderMinutes ?? 0;
@@ -193,17 +257,55 @@ export async function sendActivityReminderNotification(
       ? `Votre créneau de ${startLabel} commence dans ${mins} minute${mins > 1 ? 's' : ''}.`
       : `Votre créneau de ${startLabel} commence maintenant.`;
 
+  const { suppressSystemSound } = await resolveNotificationSoundDelivery(soundSettings, false);
+
   return showSystemNotification({
     title,
     body,
     tag: `chronoflow-${activity.id}-${hour}`,
+    silent: suppressSystemSound,
   });
 }
 
-export async function sendTestNotification(): Promise<boolean> {
+export async function sendActivityAlarmNotification(params: {
+  activityName: string;
+  activityIcon: string;
+  activityId: string;
+  hour: number;
+  reminderMinutes: number;
+  suppressSystemSound: boolean;
+}): Promise<boolean> {
+  const startLabel = `${String(params.hour).padStart(2, '0')}h00`;
+  const mins = params.reminderMinutes;
+  const title = `⏰ Alarme · ${params.activityIcon} ${params.activityName} (${startLabel})`;
+  const body =
+    mins > 0
+      ? `Votre créneau de ${startLabel} commence dans ${mins} minute${mins > 1 ? 's' : ''}. Touchez pour ouvrir et arrêter l’alarme.`
+      : `Votre créneau de ${startLabel} commence maintenant. Touchez pour ouvrir et arrêter l’alarme.`;
+
   return showSystemNotification({
-    title: '✨ ChronoFlow • Test de rappel (14h00)',
-    body: 'Parfait ! Vos notifications système fonctionnent sur cet appareil.',
-    tag: `chronoflow-test-${Date.now()}`,
+    title,
+    body,
+    tag: `chronoflow-alarm-${params.activityId}-${params.hour}`,
+    silent: params.suppressSystemSound,
+    requireInteraction: true,
   });
+}
+
+export async function sendTestNotification(
+  soundSettings?: NotificationSoundSettings
+): Promise<{ delivered: boolean; customChimePlayed: boolean }> {
+  const { suppressSystemSound, customChimePlayed } = await resolveNotificationSoundDelivery(
+    soundSettings,
+    true
+  );
+
+  const delivered = await showSystemNotification({
+    title: '✨ ChronoFlow • Test de notification (14h00)',
+    body: 'Parfait ! Vos notifications système discrètes sont opérationnelles sur cet appareil.',
+    tag: `chronoflow-test-${Date.now()}`,
+    silent: suppressSystemSound,
+  });
+
+  return { delivered, customChimePlayed };
 }

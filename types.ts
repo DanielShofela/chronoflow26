@@ -1,3 +1,5 @@
+export type ReminderMode = 'notification' | 'alarm';
+
 export interface Activity {
   id: string;
   name: string;
@@ -7,6 +9,7 @@ export interface Activity {
   days: number[]; // Used for weekly recurring activities (0=Sunday .. 6=Saturday)
   isArchived?: boolean;
   reminderMinutes?: number;
+  reminderMode?: ReminderMode | null; // null/undefined => follow global defaultReminderMode
   isRecurring?: boolean; // True for weekly, false for single-date
   specificDate?: string; // 'yyyy-MM-dd' for single-date activities
   clientUpdatedAt?: number;
@@ -55,6 +58,25 @@ export interface DeletedActivityEntry {
   deletedAt: number;
 }
 
+export type NotificationSoundId = 'cristal' | 'aurore' | 'zen' | 'horloge';
+export type AlarmSoundId = 'impulsion' | 'cadence' | 'resonance' | 'double_bell';
+
+export interface ActiveAlarmInstance {
+  instanceId: string;
+  reminderKey: string;
+  activityId: string;
+  activityName: string;
+  activityIcon: string;
+  activityColor: string;
+  hour: number;
+  reminderMinutes: number;
+  triggeredAtMs: number;
+  maxDurationSeconds: number;
+  snoozeEnabled: boolean;
+  snoozeMinutes: number;
+  isTest?: boolean;
+}
+
 export interface AppLocalPreferences {
   timeFormat: TimeFormat;
   firstDayOfWeek: FirstDayOfWeek;
@@ -62,6 +84,16 @@ export interface AppLocalPreferences {
   textScale: TextScale;
   reducedMotion: boolean;
   density: UiDensity;
+  defaultReminderMode: ReminderMode;
+  notificationSoundEnabled: boolean;
+  notificationSoundId: NotificationSoundId;
+  notificationSoundVolume: number;
+  alarmsEnabled: boolean;
+  alarmSoundId: AlarmSoundId;
+  alarmSoundVolume: number;
+  alarmMaxDurationSeconds: number;
+  alarmSnoozeEnabled: boolean;
+  alarmSnoozeMinutes: number;
 }
 
 export type AvatarMode = 'initials' | 'google' | 'custom_url';

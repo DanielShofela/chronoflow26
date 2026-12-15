@@ -93,7 +93,7 @@ service cloud.firestore {
 
     function isValidActivityRecord(data, userId, activityId) {
       return data.keys().hasAll(['id', 'uid', 'name', 'icon', 'color', 'slots', 'days', 'isRecurring', 'isArchived', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'uid', 'name', 'icon', 'color', 'slots', 'days', 'isRecurring', 'specificDate', 'isArchived', 'reminderMinutes', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'uid', 'name', 'icon', 'color', 'slots', 'days', 'isRecurring', 'specificDate', 'isArchived', 'reminderMinutes', 'reminderMode', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
         && data.id == activityId
         && data.uid == userId
         && data.uid == request.auth.uid
@@ -106,6 +106,7 @@ service cloud.firestore {
         && (!('specificDate' in data) || data.specificDate == null || isValidDateKey(data.specificDate))
         && data.isArchived is bool
         && (!('reminderMinutes' in data) || data.reminderMinutes == null || (data.reminderMinutes is int && data.reminderMinutes >= 0 && data.reminderMinutes <= 1440))
+        && (!('reminderMode' in data) || data.reminderMode == null || data.reminderMode in ['notification', 'alarm'])
         && data.clientUpdatedAt is int && data.clientUpdatedAt >= 0;
     }
 
@@ -288,7 +289,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && (
-            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'icon', 'color', 'slots', 'days', 'isRecurring', 'specificDate', 'reminderMinutes', 'clientUpdatedAt', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'icon', 'color', 'slots', 'days', 'isRecurring', 'specificDate', 'reminderMinutes', 'reminderMode', 'clientUpdatedAt', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly(['isArchived', 'clientUpdatedAt', 'updatedAt'])
           );
         allow delete: if isOwner(userId) && isNotSuspended(userId) && isValidId(activityId);

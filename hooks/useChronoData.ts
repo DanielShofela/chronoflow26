@@ -279,6 +279,10 @@ export function useChronoData() {
             specificDate: d.specificDate || undefined,
             isArchived: Boolean(d.isArchived),
             reminderMinutes: typeof d.reminderMinutes === 'number' ? d.reminderMinutes : undefined,
+            reminderMode:
+              d.reminderMode === 'notification' || d.reminderMode === 'alarm'
+                ? d.reminderMode
+                : undefined,
             clientUpdatedAt: d.clientUpdatedAt,
           });
         });
@@ -467,6 +471,10 @@ export function useChronoData() {
           !(activity.isRecurring ?? true) && activity.specificDate ? activity.specificDate : null,
         reminderMinutes:
           typeof activity.reminderMinutes === 'number' ? activity.reminderMinutes : null,
+        reminderMode:
+          activity.reminderMode === 'notification' || activity.reminderMode === 'alarm'
+            ? activity.reminderMode
+            : null,
         clientUpdatedAt: Date.now(),
         updatedAt: serverTimestamp(),
       };

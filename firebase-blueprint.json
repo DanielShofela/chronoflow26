@@ -137,6 +137,11 @@
         "reminderMinutes": {
           "type": "number"
         },
+        "reminderMode": {
+          "type": "string",
+          "enum": ["notification", "alarm"],
+          "maxLength": 20
+        },
         "clientUpdatedAt": {
           "type": "number"
         },

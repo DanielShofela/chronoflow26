@@ -3,6 +3,7 @@ import { format } from 'date-fns';
 import { fr } from 'date-fns/locale/fr';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlarmClock,
   Archive,
   ArchiveRestore,
   ArrowLeft,
@@ -93,7 +94,7 @@ export function ActivitiesView({
   onEmptyTrash,
   onBack,
 }: ActivitiesViewProps) {
-  const { timeFormat, firstDayOfWeek, density } = useAppPreferences();
+  const { timeFormat, firstDayOfWeek, density, defaultReminderMode, alarmsEnabled } = useAppPreferences();
 
   const [tab, setTab] = useState<StatusTab>('active');
   const [searchQuery, setSearchQuery] = useState('');
@@ -332,15 +333,30 @@ export function ActivitiesView({
                           <CalendarDays className="w-3.5 h-3.5" />
                           {formatScheduleDays(activity, firstDayOfWeek)}
                         </span>
-                        {activity.reminderMinutes && activity.reminderMinutes > 0 && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-medium">
-                              <Bell className="w-3.5 h-3.5" />
-                              Rappel {activity.reminderMinutes} min
-                            </span>
-                          </>
-                        )}
+                        {activity.reminderMinutes && activity.reminderMinutes > 0 && (() => {
+                          const effectiveMode = activity.reminderMode ?? defaultReminderMode;
+                          const isAlarm = effectiveMode === 'alarm' && alarmsEnabled;
+                          return (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span
+                                className={cn(
+                                  'inline-flex items-center gap-1 font-medium',
+                                  isAlarm
+                                    ? 'text-rose-600 dark:text-rose-400'
+                                    : 'text-amber-600 dark:text-amber-400'
+                                )}
+                              >
+                                {isAlarm ? (
+                                  <AlarmClock className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Bell className="w-3.5 h-3.5" />
+                                )}
+                                {isAlarm ? 'Alarme' : 'Notification'} {activity.reminderMinutes} min
+                              </span>
+                            </>
+                          );
+                        })()}
                       </div>
                     </div>
                   </div>

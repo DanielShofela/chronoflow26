@@ -252,6 +252,10 @@ export async function executeMigration(uid: string): Promise<MigrationResult> {
           typeof act.reminderMinutes === 'number' && act.reminderMinutes >= 0
             ? Math.min(1440, Math.round(act.reminderMinutes))
             : null,
+        reminderMode:
+          act.reminderMode === 'notification' || act.reminderMode === 'alarm'
+            ? act.reminderMode
+            : null,
         clientUpdatedAt: Date.now(),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),

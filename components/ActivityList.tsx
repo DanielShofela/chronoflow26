@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
-import { PlusCircle, CheckCircle, Circle, Bell } from 'lucide-react';
+import { PlusCircle, CheckCircle, Circle, Bell, AlarmClock } from 'lucide-react';
 import type { Activity } from '../types';
 import { cn, formatHourLabel, isColorLight } from '../utils';
 import { useAppPreferences } from '../contexts/AppPreferencesContext';
@@ -28,7 +28,7 @@ export function ActivityList({
   streaks,
   totalActivitiesCount,
 }: ActivityListProps) {
-  const { timeFormat, density } = useAppPreferences();
+  const { timeFormat, density, defaultReminderMode, alarmsEnabled } = useAppPreferences();
   const dateKey = format(selectedDate, 'yyyy-MM-dd');
 
   const getSlotKey = (hour: number) => `${dateKey}-${hour}`;
@@ -84,11 +84,22 @@ export function ActivityList({
                            <h3 className={cn("font-semibold truncate", completed && 'line-through text-muted-foreground')}>
                             {activity.name}
                           </h3>
-                          {activity.reminderMinutes && activity.reminderMinutes > 0 && (
-                            <span title={`Rappel ${activity.reminderMinutes} minutes avant.`} className="shrink-0">
-                              <Bell className="w-4 h-4 text-amber-500" />
-                            </span>
-                          )}
+                          {activity.reminderMinutes && activity.reminderMinutes > 0 && (() => {
+                            const effectiveMode = activity.reminderMode ?? defaultReminderMode;
+                            const isAlarm = effectiveMode === 'alarm' && alarmsEnabled;
+                            return (
+                              <span
+                                title={`${isAlarm ? 'Alarme' : 'Notification'} ${activity.reminderMinutes} minutes avant.`}
+                                className="shrink-0"
+                              >
+                                {isAlarm ? (
+                                  <AlarmClock className="w-4 h-4 text-rose-500" />
+                                ) : (
+                                  <Bell className="w-4 h-4 text-amber-500" />
+                                )}
+                              </span>
+                            );
+                          })()}
                         </div>
                         <p className="text-xs sm:text-sm text-muted-foreground tabular-nums">
                           {activity.slots.length} créneau{activity.slots.length > 1 ? 'x' : ''}

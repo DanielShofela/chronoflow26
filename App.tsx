@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { format, addDays, getDayOfYear, isBefore, getDay, isToday } from 'date-fns';
 import { fr } from 'date-fns/locale/fr';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -16,7 +16,7 @@ import {
   Sparkles,
   Calendar,
 } from 'lucide-react';
-import type { Activity, ViewType } from './types';
+import type { ActiveAlarmInstance, Activity, ViewType } from './types';
 import { verses } from './data/verses';
 import { useAuth } from './contexts/AuthContext';
 import { useAppPreferences } from './contexts/AppPreferencesContext';
@@ -34,8 +34,17 @@ import {
   buildReminderKey,
   hasReminderBeenSent,
   markReminderSent,
+  sendActivityAlarmNotification,
   sendActivityReminderNotification,
+  type NotificationSoundSettings,
 } from './services/notificationService';
+import { attachGlobalAudioUnlock, unlockAudioContext } from './services/notificationSoundService';
+import {
+  consumeDueSnoozedAlarms,
+  scheduleSnoozedAlarm,
+  startAlarmRingtone,
+  stopAlarmRingtone,
+} from './services/alarmService';
 import { registerSW } from 'virtual:pwa-register';
 import { Clock24h } from './components/Clock24h';
 import { ActivityList } from './components/ActivityList';
@@ -55,13 +64,28 @@ import { BottomNavBar } from './components/BottomNavBar';
 import { AuthModal } from './components/AuthModal';
 import { MigrationModal } from './components/MigrationModal';
 import { AdminConsole } from './components/admin/AdminConsole';
+import { AlarmOverlayModal } from './components/AlarmOverlayModal';
 import { BrandLogo, BrandAppIcon } from './components/BrandLogo';
 import { UserAvatar } from './components/UserAvatar';
 import { usePWAInstall } from './hooks/usePWAInstall';
 
 export default function App() {
   const { user, isCloudReady, signOut } = useAuth();
-  const { profileExtras, setTimezone } = useAppPreferences();
+  const {
+    profileExtras,
+    timeFormat,
+    setTimezone,
+    defaultReminderMode,
+    notificationSoundEnabled,
+    notificationSoundId,
+    notificationSoundVolume,
+    alarmsEnabled,
+    alarmSoundId,
+    alarmSoundVolume,
+    alarmMaxDurationSeconds,
+    alarmSnoozeEnabled,
+    alarmSnoozeMinutes,
+  } = useAppPreferences();
   const {
     role,
     isAdmin,
@@ -119,8 +143,181 @@ export default function App() {
   const [bootstrapLoading, setBootstrapLoading] = useState(false);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
 
+  const [alarmQueue, setAlarmQueue] = useState<ActiveAlarmInstance[]>([]);
+  const [alarmAudioPlaying, setAlarmAudioPlaying] = useState(false);
+  const [alarmAutoTimedOut, setAlarmAutoTimedOut] = useState(false);
+
+  const activeAlarm = alarmQueue[0] ?? null;
+
   const inFlightRemindersRef = useRef<Set<string>>(new Set());
   const lastCloudTzRef = useRef<string | null>(null);
+  const soundSettingsRef = useRef<NotificationSoundSettings>({
+    soundEnabled: notificationSoundEnabled,
+    soundId: notificationSoundId,
+    soundVolume: notificationSoundVolume,
+  });
+  const alarmConfigRef = useRef({
+    defaultReminderMode,
+    alarmsEnabled,
+    alarmSoundId,
+    alarmSoundVolume,
+    alarmMaxDurationSeconds,
+    alarmSnoozeEnabled,
+    alarmSnoozeMinutes,
+  });
+
+  useEffect(() => {
+    soundSettingsRef.current = {
+      soundEnabled: notificationSoundEnabled,
+      soundId: notificationSoundId,
+      soundVolume: notificationSoundVolume,
+    };
+  }, [notificationSoundEnabled, notificationSoundId, notificationSoundVolume]);
+
+  useEffect(() => {
+    alarmConfigRef.current = {
+      defaultReminderMode,
+      alarmsEnabled,
+      alarmSoundId,
+      alarmSoundVolume,
+      alarmMaxDurationSeconds,
+      alarmSnoozeEnabled,
+      alarmSnoozeMinutes,
+    };
+  }, [
+    defaultReminderMode,
+    alarmsEnabled,
+    alarmSoundId,
+    alarmSoundVolume,
+    alarmMaxDurationSeconds,
+    alarmSnoozeEnabled,
+    alarmSnoozeMinutes,
+  ]);
+
+  useEffect(() => {
+    return attachGlobalAudioUnlock();
+  }, []);
+
+  const enqueueAlarm = useCallback((instance: ActiveAlarmInstance) => {
+    setAlarmQueue((prev) => {
+      if (prev.some((item) => item.reminderKey === instance.reminderKey)) {
+        return prev;
+      }
+      return [...prev, instance];
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!activeAlarm) {
+      stopAlarmRingtone();
+      setAlarmAudioPlaying(false);
+      setAlarmAutoTimedOut(false);
+      return;
+    }
+
+    let cancelled = false;
+    setAlarmAutoTimedOut(false);
+    const cfg = alarmConfigRef.current;
+
+    void startAlarmRingtone({
+      soundId: cfg.alarmSoundId,
+      volume: cfg.alarmSoundVolume,
+      maxDurationSeconds: activeAlarm.maxDurationSeconds,
+      onAutoStop: () => {
+        if (!cancelled) {
+          setAlarmAudioPlaying(false);
+          setAlarmAutoTimedOut(true);
+        }
+      },
+    }).then((playing) => {
+      if (cancelled) return;
+      setAlarmAudioPlaying(playing);
+      if (
+        !activeAlarm.isTest &&
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted'
+      ) {
+        const isForeground = document.visibilityState === 'visible';
+        void sendActivityAlarmNotification({
+          activityName: activeAlarm.activityName,
+          activityIcon: activeAlarm.activityIcon,
+          activityId: activeAlarm.activityId,
+          hour: activeAlarm.hour,
+          reminderMinutes: activeAlarm.reminderMinutes,
+          suppressSystemSound: isForeground && playing,
+        });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      stopAlarmRingtone();
+    };
+  }, [activeAlarm?.instanceId]);
+
+  const handleStopAlarm = useCallback(() => {
+    stopAlarmRingtone();
+    setAlarmQueue((prev) => prev.slice(1));
+  }, []);
+
+  const handleSnoozeAlarm = useCallback(() => {
+    stopAlarmRingtone();
+    setAlarmQueue((prev) => {
+      const current = prev[0];
+      if (current && !current.isTest) {
+        scheduleSnoozedAlarm(current);
+      } else if (current?.isTest) {
+        scheduleSnoozedAlarm(current);
+      }
+      return prev.slice(1);
+    });
+  }, []);
+
+  const handleUnlockAlarmAudio = useCallback(async () => {
+    if (!activeAlarm) return;
+    const status = await unlockAudioContext();
+    if (status !== 'running') return;
+    const cfg = alarmConfigRef.current;
+    setAlarmAutoTimedOut(false);
+    const playing = await startAlarmRingtone({
+      soundId: cfg.alarmSoundId,
+      volume: cfg.alarmSoundVolume,
+      maxDurationSeconds: activeAlarm.maxDurationSeconds,
+      onAutoStop: () => {
+        setAlarmAudioPlaying(false);
+        setAlarmAutoTimedOut(true);
+      },
+    });
+    setAlarmAudioPlaying(playing);
+  }, [activeAlarm]);
+
+  const handleTriggerTestAlarm = useCallback(async () => {
+    await unlockAudioContext();
+    const cfg = alarmConfigRef.current;
+    const sample = activities.find((a) => !a.isArchived) || {
+      id: 'test-alarm',
+      name: 'Session concentrée',
+      icon: '⏰',
+      color: '#0A74EC',
+    };
+    const now = new Date();
+    enqueueAlarm({
+      instanceId: `test-alarm-${Date.now()}`,
+      reminderKey: `test-alarm-${Date.now()}`,
+      activityId: sample.id,
+      activityName: sample.name,
+      activityIcon: sample.icon,
+      activityColor: sample.color,
+      hour: now.getHours(),
+      reminderMinutes: 5,
+      triggeredAtMs: Date.now(),
+      maxDurationSeconds: cfg.alarmMaxDurationSeconds,
+      snoozeEnabled: cfg.alarmSnoozeEnabled,
+      snoozeMinutes: cfg.alarmSnoozeMinutes,
+      isTest: true,
+    });
+  }, [activities, enqueueAlarm]);
 
   useEffect(() => {
     if (cloudTimezone && cloudTimezone !== lastCloudTzRef.current) {
@@ -310,17 +507,43 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // Native system & PWA reminders check (honors user notificationsEnabled toggle)
+  // Native system & PWA reminders + Alarm scheduler (honors Notification & Alarm modes)
   useEffect(() => {
-    if (typeof window === 'undefined' || !('Notification' in window)) {
+    if (typeof window === 'undefined') {
       return;
     }
 
     const checkReminders = () => {
-      if (!notificationsEnabled || Notification.permission !== 'granted') return;
+      if (!notificationsEnabled) return;
 
+      const cfg = alarmConfigRef.current;
       const now = new Date();
       const nowMs = now.getTime();
+      const hasSystemNotifPermission =
+        'Notification' in window && Notification.permission === 'granted';
+
+      // 1. Check due snoozed alarms first
+      if (cfg.alarmsEnabled) {
+        const dueSnoozes = consumeDueSnoozedAlarms(nowMs);
+        dueSnoozes.forEach((snoozed) => {
+          enqueueAlarm({
+            instanceId: snoozed.instanceId,
+            reminderKey: snoozed.reminderKey,
+            activityId: snoozed.activityId,
+            activityName: snoozed.activityName,
+            activityIcon: snoozed.activityIcon,
+            activityColor: snoozed.activityColor,
+            hour: snoozed.hour,
+            reminderMinutes: snoozed.reminderMinutes,
+            triggeredAtMs: nowMs,
+            maxDurationSeconds: cfg.alarmMaxDurationSeconds,
+            snoozeEnabled: cfg.alarmSnoozeEnabled,
+            snoozeMinutes: cfg.alarmSnoozeMinutes,
+          });
+        });
+      }
+
+      // 2. Check upcoming scheduled activity reminders
       const candidateDays = [now, addDays(now, 1)];
 
       candidateDays.forEach((targetDay) => {
@@ -335,6 +558,10 @@ export default function App() {
 
         dayActivities.forEach((activity) => {
           const reminderMins = activity.reminderMinutes as number;
+          const preferredMode = activity.reminderMode ?? cfg.defaultReminderMode;
+          const effectiveMode =
+            preferredMode === 'alarm' && cfg.alarmsEnabled ? 'alarm' : 'notification';
+
           activity.slots.forEach((hour) => {
             if (completedSlotsSet.has(`${targetDateKey}-${hour}`)) return;
 
@@ -348,16 +575,34 @@ export default function App() {
             const reminderTimeMs = slotTime.getTime() - reminderMins * 60000;
 
             if (nowMs >= reminderTimeMs && nowMs < slotTime.getTime() + 60000) {
-              inFlightRemindersRef.current.add(reminderKey);
-              void sendActivityReminderNotification(activity, hour)
-                .then((delivered) => {
-                  if (delivered) {
-                    markReminderSent(reminderKey);
-                  }
-                })
-                .finally(() => {
-                  inFlightRemindersRef.current.delete(reminderKey);
+              if (effectiveMode === 'alarm') {
+                markReminderSent(reminderKey);
+                enqueueAlarm({
+                  instanceId: reminderKey,
+                  reminderKey,
+                  activityId: activity.id,
+                  activityName: activity.name,
+                  activityIcon: activity.icon,
+                  activityColor: activity.color,
+                  hour,
+                  reminderMinutes: reminderMins,
+                  triggeredAtMs: nowMs,
+                  maxDurationSeconds: cfg.alarmMaxDurationSeconds,
+                  snoozeEnabled: cfg.alarmSnoozeEnabled,
+                  snoozeMinutes: cfg.alarmSnoozeMinutes,
                 });
+              } else if (hasSystemNotifPermission) {
+                inFlightRemindersRef.current.add(reminderKey);
+                void sendActivityReminderNotification(activity, hour, soundSettingsRef.current)
+                  .then((delivered) => {
+                    if (delivered) {
+                      markReminderSent(reminderKey);
+                    }
+                  })
+                  .finally(() => {
+                    inFlightRemindersRef.current.delete(reminderKey);
+                  });
+              }
             }
           });
         });
@@ -365,7 +610,7 @@ export default function App() {
     };
 
     checkReminders();
-    const intervalId = setInterval(checkReminders, 15000);
+    const intervalId = setInterval(checkReminders, 10000);
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
         checkReminders();
@@ -377,7 +622,7 @@ export default function App() {
       clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [activities, completedSlotsSet, notificationsEnabled]);
+  }, [activities, completedSlotsSet, notificationsEnabled, enqueueAlarm]);
 
   const handleSlotToggle = (hour: number) => {
     if (isPastDate) return;
@@ -868,6 +1113,7 @@ export default function App() {
                 onThemeResolvedSync={syncThemePreference}
                 pwaInstall={pwaInstall}
                 onOpenInstallGuide={() => setInstallGuideOpen(true)}
+                onTestAlarm={() => void handleTriggerTestAlarm()}
               />
             )}
 
@@ -1013,6 +1259,22 @@ export default function App() {
         onNavigate={setCurrentView}
         statsEnabled={platformConfig.features.statsEnabled}
       />
+
+      <AnimatePresence>
+        {activeAlarm && (
+          <AlarmOverlayModal
+            key={activeAlarm.instanceId}
+            alarm={activeAlarm}
+            timeFormat={timeFormat}
+            audioPlaying={alarmAudioPlaying}
+            autoTimedOut={alarmAutoTimedOut}
+            queuedCount={Math.max(0, alarmQueue.length - 1)}
+            onStop={handleStopAlarm}
+            onSnooze={handleSnoozeAlarm}
+            onUnlockAudio={() => void handleUnlockAlarmAudio()}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

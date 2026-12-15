@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, X, ChevronDown, Bell, Sparkles, RotateCcw, Info } from 'lucide-react';
+import { Plus, X, ChevronDown, Bell, AlarmClock, Sparkles, RotateCcw, Info } from 'lucide-react';
 import EmojiPicker, { Theme } from 'emoji-picker-react';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale/fr';
-import type { Activity } from '../types';
+import type { Activity, ReminderMode } from '../types';
 import { cn, formatHourLabel, getLocalDateKey, isColorLight } from '../utils';
 import { predefinedColors } from '../constants';
 import { useTheme } from '../hooks/useTheme';
@@ -69,6 +69,7 @@ export function ActivityFormModal({
         isRecurring: activity.isRecurring ?? true,
         isArchived: Boolean(activity.isArchived),
         reminderMinutes: activity.reminderMinutes,
+        reminderMode: activity.reminderMode ?? undefined,
         specificDate: activity.specificDate || getLocalDateKey(),
       };
     }
@@ -81,6 +82,7 @@ export function ActivityFormModal({
       isRecurring: true,
       isArchived: false,
       reminderMinutes: undefined,
+      reminderMode: undefined,
       specificDate: getLocalDateKey(),
     };
   });
@@ -92,7 +94,7 @@ export function ActivityFormModal({
   const [notifCapabilities, setNotifCapabilities] = useState(() => getNotificationCapabilities());
 
   const { theme } = useTheme();
-  const { timeFormat, firstDayOfWeek } = useAppPreferences();
+  const { timeFormat, firstDayOfWeek, defaultReminderMode, alarmsEnabled } = useAppPreferences();
   const emojiPickerRef = useRef<HTMLDivElement>(null);
   const colorInputRef = useRef<HTMLInputElement>(null);
 
@@ -722,10 +724,10 @@ export function ActivityFormModal({
             />
           </div>
 
-          {/* Reminder Selector & Contextual Permission Prompt */}
-          <div className="space-y-2.5">
-            <label htmlFor="reminderMinutes" className="text-sm font-medium">
-              Rappel système
+          {/* Reminder Selector & Mode (Notification vs Alarme) */}
+          <div className="space-y-3">
+            <label htmlFor="reminderMinutes" className="text-sm font-medium block">
+              Rappel avant l’activité
             </label>
             <div className="relative">
               <select
@@ -744,25 +746,100 @@ export function ActivityFormModal({
               <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground" />
             </div>
 
-            {formData.reminderMinutes && formData.reminderMinutes > 0 && (
-              <div className="p-3 rounded-xl border bg-muted/40 text-xs space-y-2">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-2 text-muted-foreground">
-                    <Bell className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" />
-                    <span>{notifCapabilities.detailMessage}</span>
+            {formData.reminderMinutes && formData.reminderMinutes > 0 && (() => {
+              const selectedModeOption: 'default' | ReminderMode = formData.reminderMode ?? 'default';
+              const resolvedMode: ReminderMode = formData.reminderMode ?? defaultReminderMode;
+              const effectiveIsAlarm = resolvedMode === 'alarm' && alarmsEnabled;
+
+              return (
+                <div className="space-y-2.5">
+                  <div className="space-y-1.5">
+                    <span className="text-xs font-medium text-muted-foreground block">
+                      Mode de rappel pour cette activité
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {(
+                        [
+                          {
+                            id: 'default',
+                            label: `Par défaut (${defaultReminderMode === 'alarm' ? 'Alarme' : 'Notification'})`,
+                            icon: defaultReminderMode === 'alarm' ? AlarmClock : Bell,
+                          },
+                          {
+                            id: 'alarm',
+                            label: 'Alarme',
+                            icon: AlarmClock,
+                          },
+                          {
+                            id: 'notification',
+                            label: 'Notification',
+                            icon: Bell,
+                          },
+                        ] as const
+                      ).map((opt) => {
+                        const Icon = opt.icon;
+                        const active = selectedModeOption === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() =>
+                              setFormData((prev) => ({
+                                ...prev,
+                                reminderMode: opt.id === 'default' ? undefined : opt.id,
+                              }))
+                            }
+                            aria-pressed={active}
+                            className={cn(
+                              'min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap',
+                              active
+                                ? opt.id === 'alarm' || (opt.id === 'default' && defaultReminderMode === 'alarm')
+                                  ? 'bg-rose-600 text-white border-rose-600'
+                                  : 'bg-primary text-primary-foreground border-primary'
+                                : 'bg-background hover:bg-muted text-foreground'
+                            )}
+                          >
+                            <Icon className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  {notifCapabilities.supported && notifCapabilities.permission === 'default' && (
-                    <button
-                      type="button"
-                      onClick={() => void handleRequestNotifPermission()}
-                      className="px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold whitespace-nowrap flex-shrink-0"
-                    >
-                      Autoriser
-                    </button>
-                  )}
+
+                  <div className="p-3 rounded-xl border bg-muted/40 text-xs space-y-2">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-2 text-muted-foreground">
+                        {effectiveIsAlarm ? (
+                          <AlarmClock className="w-4 h-4 text-rose-600 dark:text-rose-400 flex-shrink-0 mt-0.5" />
+                        ) : (
+                          <Bell className="w-4 h-4 text-primary flex-shrink-0 mt-0.5" />
+                        )}
+                        <div className="space-y-1">
+                          <p className="text-foreground font-medium">
+                            {effectiveIsAlarm
+                              ? 'Mode Alarme : sonnerie insistante et écran avec « Arrêter » / « Reporter ».'
+                              : resolvedMode === 'alarm' && !alarmsEnabled
+                              ? 'Alarmes globalement désactivées dans Paramètres : bascule en notification discrète.'
+                              : 'Mode Notification : alerte système discrète accompagnée d’un son court.'}
+                          </p>
+                          <p>{notifCapabilities.detailMessage}</p>
+                        </div>
+                      </div>
+                      {notifCapabilities.supported && notifCapabilities.permission === 'default' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleRequestNotifPermission()}
+                          className="px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold whitespace-nowrap flex-shrink-0"
+                        >
+                          Autoriser
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
 
           <div className="grid grid-cols-2 sm:flex sm:justify-end gap-2.5 sm:gap-3 pt-3 border-t">
