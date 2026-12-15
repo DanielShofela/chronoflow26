@@ -54,9 +54,9 @@ interface StatsViewProps {
 type Period = 'day' | 'week' | 'month' | 'year';
 
 const StatCard = ({ title, value }: { title: string; value: string | number }) => (
-  <div className="p-4 rounded-xl border bg-card">
-    <p className="text-sm text-muted-foreground">{title}</p>
-    <p className="text-2xl font-bold truncate tabular-nums">{value}</p>
+  <div className="p-3.5 sm:p-4 rounded-xl border bg-card min-w-0">
+    <p className="text-xs sm:text-sm text-muted-foreground truncate">{title}</p>
+    <p className="text-xl sm:text-2xl font-bold truncate tabular-nums">{value}</p>
   </div>
 );
 
@@ -357,26 +357,30 @@ export function StatsView({
 
   return (
     <motion.div
-      className="space-y-6"
+      className="space-y-4 sm:space-y-6"
       initial={{ opacity: 0, x: 20 }}
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: -20 }}
     >
-      <div className="flex items-center gap-4">
-        <button onClick={onBack} className="p-2 rounded-lg hover:bg-muted transition-colors">
+      <div className="flex items-center gap-3">
+        <button
+          onClick={onBack}
+          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-muted transition-colors -ml-1.5 sm:ml-0"
+          aria-label="Retour à l'horloge"
+        >
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <h2 className="text-2xl font-bold">Statistiques</h2>
+        <h2 className="text-xl sm:text-2xl font-bold">Statistiques</h2>
       </div>
 
-      <div className="p-2 rounded-lg bg-muted inline-flex items-center gap-1">
+      <div className="p-1 rounded-xl bg-muted grid grid-cols-4 sm:inline-flex items-center gap-1 w-full sm:w-auto">
         {(['day', 'week', 'month', 'year'] as Period[]).map((p) => (
           <button
             key={p}
             onClick={() => setPeriod(p)}
             className={cn(
-              'px-4 py-1.5 text-sm font-semibold rounded-md capitalize transition-colors',
-              period === p ? 'bg-background shadow-sm' : 'hover:bg-background/50'
+              'min-h-[38px] px-2 sm:px-4 py-1.5 text-xs sm:text-sm font-semibold rounded-lg capitalize transition-colors whitespace-nowrap',
+              period === p ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:bg-background/50'
             )}
           >
             {p === 'day' ? 'Jour' : p === 'week' ? 'Semaine' : p === 'month' ? 'Mois' : 'Année'}
@@ -384,21 +388,22 @@ export function StatsView({
         ))}
       </div>
 
-      <p className="font-semibold text-muted-foreground">{stats.periodTitle}</p>
+      <p className="text-sm sm:text-base font-semibold text-muted-foreground">{stats.periodTitle}</p>
 
       <motion.div variants={containerVariants} initial="hidden" animate="visible">
-        <motion.div variants={itemVariants} className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <motion.div variants={itemVariants} className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
           <StatCard title="Temps prévu" value={`${stats.totalPlanned}h`} />
           <StatCard title="Temps réalisé" value={`${stats.totalCompleted}h`} />
           <StatCard title="Complétion" value={`${stats.overallCompletion}%`} />
           <StatCard title="Activité principale" value={stats.mostFrequentActivity} />
         </motion.div>
 
-        <motion.div variants={itemVariants} className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="p-4 rounded-xl border bg-card">
-            <h3 className="font-semibold mb-4">Répartition du temps réalisé</h3>
+        <motion.div variants={itemVariants} className="mt-5 sm:mt-6 grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+          <div className="p-3.5 sm:p-4 rounded-xl border bg-card">
+            <h3 className="text-base font-semibold mb-3 sm:mb-4">Répartition du temps réalisé</h3>
             {hasData ? (
-              <ResponsiveContainer width="100%" height={300}>
+              <div className="h-[250px] sm:h-[300px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
                     data={stats.pieData}
@@ -441,16 +446,18 @@ export function StatsView({
                   />
                   <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: '12px' }} />
                 </PieChart>
-              </ResponsiveContainer>
+                </ResponsiveContainer>
+              </div>
             ) : (
               <NoDataPlaceholder />
             )}
           </div>
 
-          <div className="p-4 rounded-xl border bg-card">
-            <h3 className="font-semibold mb-4">Performance par activité</h3>
+          <div className="p-3.5 sm:p-4 rounded-xl border bg-card">
+            <h3 className="text-base font-semibold mb-3 sm:mb-4">Performance par activité</h3>
             {hasData ? (
-              <ResponsiveContainer width="100%" height={300}>
+              <div className="h-[250px] sm:h-[300px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={stats.barData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
                   <XAxis
@@ -477,17 +484,19 @@ export function StatsView({
                   <Bar dataKey="Prévu" fill="#a1a1aa" radius={[4, 4, 0, 0]} animationDuration={500} />
                   <Bar dataKey="Réalisé" fill="#3b82f6" radius={[4, 4, 0, 0]} animationDuration={500} />
                 </BarChart>
-              </ResponsiveContainer>
+                </ResponsiveContainer>
+              </div>
             ) : (
               <NoDataPlaceholder />
             )}
           </div>
         </motion.div>
 
-        <motion.div variants={itemVariants} className="mt-6 p-4 rounded-xl border bg-card">
-          <h3 className="font-semibold mb-4">Tendance de complétion</h3>
+        <motion.div variants={itemVariants} className="mt-4 sm:mt-6 p-3.5 sm:p-4 rounded-xl border bg-card">
+          <h3 className="text-base font-semibold mb-3 sm:mb-4">Tendance de complétion</h3>
           {hasData ? (
-            <ResponsiveContainer width="100%" height={300}>
+            <div className="h-[250px] sm:h-[300px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
               {stats.trendChartType === 'line' ? (
                 <LineChart data={stats.trendData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
@@ -548,28 +557,29 @@ export function StatsView({
                   <Bar dataKey="Réalisé" fill="#3b82f6" radius={[4, 4, 0, 0]} animationDuration={500} />
                 </BarChart>
               )}
-            </ResponsiveContainer>
+              </ResponsiveContainer>
+            </div>
           ) : (
             <NoDataPlaceholder />
           )}
         </motion.div>
 
-        <motion.div variants={itemVariants} className="mt-6 p-4 rounded-xl border bg-card">
-          <h3 className="font-semibold mb-4">Séries d'activités</h3>
-          <div className="space-y-3">
+        <motion.div variants={itemVariants} className="mt-4 sm:mt-6 p-3.5 sm:p-4 rounded-xl border bg-card">
+          <h3 className="text-base font-semibold mb-3 sm:mb-4">Séries d'activités</h3>
+          <div className="space-y-2.5 sm:space-y-3">
             {stats.streakData.filter((s) => s.current > 0 || s.longest > 0).length > 0 ? (
               stats.streakData
                 .filter((s) => s.current > 0 || s.longest > 0)
                 .sort((a, b) => b.current - a.current || b.longest - a.longest)
                 .map((streak) => (
-                  <div key={streak.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
-                    <span className="font-medium">{streak.name}</span>
-                    <div className="flex items-center gap-4 text-sm">
-                      <div className="flex items-center gap-1.5" title="Série actuelle">
+                  <div key={streak.id} className="flex items-center justify-between gap-2 p-3 rounded-lg bg-muted/50">
+                    <span className="font-medium text-sm sm:text-base truncate min-w-0">{streak.name}</span>
+                    <div className="flex items-center gap-3 sm:gap-4 text-xs sm:text-sm shrink-0 tabular-nums">
+                      <div className="flex items-center gap-1" title="Série actuelle">
                         <Flame className="w-4 h-4 text-orange-500" />
                         <span className="font-semibold">{streak.current} j</span>
                       </div>
-                      <div className="flex items-center gap-1.5 text-muted-foreground" title="Meilleure série">
+                      <div className="flex items-center gap-1 text-muted-foreground" title="Meilleure série">
                         <Trophy className="w-4 h-4" />
                         <span className="font-semibold">{streak.longest} j</span>
                       </div>
@@ -577,7 +587,7 @@ export function StatsView({
                   </div>
                 ))
             ) : (
-              <p className="text-center text-muted-foreground py-4">
+              <p className="text-center text-sm text-muted-foreground py-4">
                 Commencez à compléter des activités pour voir vos séries !
               </p>
             )}

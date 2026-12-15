@@ -24,8 +24,7 @@ export function Clock24h({ activities, completedSlots, selectedDate, onSlotToggl
     const observer = new ResizeObserver(entries => {
       if (entries[0]) {
         const { width } = entries[0].contentRect;
-        // Set min and max size for the clock for optimal viewing
-        const newSize = Math.max(250, Math.min(width, 420));
+        const newSize = Math.max(220, Math.min(Math.floor(width), 400));
         setSize(newSize);
       }
     });
@@ -84,8 +83,8 @@ export function Clock24h({ activities, completedSlots, selectedDate, onSlotToggl
   const handAngle = ((currentHour + currentMinute / 60) - 6) * 15;
 
   return (
-    <div className="relative w-full h-auto flex justify-center" ref={containerRef}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+    <div className="relative w-full h-auto flex justify-center overflow-hidden" ref={containerRef}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="max-w-full h-auto block">
         <defs>
           <filter id="glow">
             <feGaussianBlur stdDeviation={size * 0.009} result="coloredBlur" />

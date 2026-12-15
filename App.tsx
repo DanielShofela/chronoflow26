@@ -539,23 +539,22 @@ export default function App() {
   const userFirstName = user?.displayName?.trim().split(/\s+/)[0] || user?.email?.split('@')[0] || 'Compte';
 
   return (
-    <div className="min-h-screen bg-background text-foreground transition-colors">
+    <div className="min-h-screen w-full overflow-x-clip bg-background text-foreground transition-colors">
       {showOnboarding && !onboardingSessionHidden && (
         <OnboardingGuide onClose={handleOnboardingClose} />
       )}
 
       {/* Clean Single-Row Top Header (Mobile compact sticky <= 56px, Desktop 3-zone) */}
-      <header className="sticky top-0 z-30 border-b bg-card/90 backdrop-blur-md">
-        <div className="container mx-auto max-w-7xl px-4 h-14 md:h-16 flex items-center justify-between gap-4 md:gap-8">
-          {/* Zone 1: Brand Mark */}
+      <header className="sticky top-0 z-30 border-b bg-card/95 backdrop-blur-md">
+        <div className="container mx-auto max-w-7xl px-3 sm:px-4 h-14 md:h-16 flex items-center justify-between gap-2 sm:gap-4 md:gap-8">
+          {/* Zone 1: Brand Mark (Single Logo) */}
           <button
             type="button"
             onClick={() => setCurrentView('main')}
-            className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-opacity hover:opacity-90 shrink-0"
+            className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-opacity hover:opacity-90 shrink-0 flex items-center"
             aria-label="CHRONOFLOW — Retour à l'accueil"
           >
-            <BrandLogo size="sm" className="md:hidden" />
-            <BrandLogo size="md" className="hidden md:inline-flex" />
+            <BrandLogo size="sm" />
           </button>
 
           {/* Zone 2: Desktop Primary Tabs */}
@@ -589,7 +588,7 @@ export default function App() {
           </nav>
 
           {/* Zone 3: Account / Auth Primary Action */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {isAdmin && (
               <button
                 type="button"
@@ -611,7 +610,7 @@ export default function App() {
                 type="button"
                 onClick={() => setCurrentView('account')}
                 className={cn(
-                  'min-h-[44px] px-2.5 md:px-3.5 rounded-xl border text-sm font-medium inline-flex items-center gap-2.5 transition-colors whitespace-nowrap shrink-0',
+                  'min-h-[40px] sm:min-h-[44px] px-2 sm:px-3.5 rounded-xl border text-sm font-medium inline-flex items-center gap-2 sm:gap-2.5 transition-colors whitespace-nowrap shrink-0',
                   currentView === 'account'
                     ? 'border-primary bg-primary/10 text-foreground'
                     : 'bg-background hover:bg-muted text-foreground'
@@ -626,7 +625,7 @@ export default function App() {
                 type="button"
                 onClick={() => setCurrentView('account')}
                 className={cn(
-                  'min-h-[44px] px-3.5 rounded-xl text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0',
+                  'min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap shrink-0',
                   currentView === 'account'
                     ? 'bg-primary text-primary-foreground'
                     : 'bg-primary/10 text-primary hover:bg-primary/20'
@@ -641,7 +640,7 @@ export default function App() {
         </div>
       </header>
 
-      <div className="container mx-auto px-4 pt-5 pb-24 md:pb-8 max-w-7xl">
+      <div className="container mx-auto px-3 sm:px-4 pt-3.5 sm:pt-5 pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-8 max-w-7xl">
         <main>
           {platformConfig.maintenanceMode && isAdmin && (
             <div className="mb-4 p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-300 text-sm flex flex-wrap items-center justify-between gap-2">
@@ -716,24 +715,24 @@ export default function App() {
                 transition={{ duration: 0.16 }}
               >
                 {/* Contextual Date & Quick Tools Strip for the Clock */}
-                <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-                  <div className="flex items-center gap-2">
-                    <div className="inline-flex items-center gap-1 bg-card border rounded-xl p-1">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 mb-4 sm:mb-6">
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <div className="flex-1 sm:flex-initial inline-flex items-center justify-between sm:justify-start gap-1 bg-card border rounded-xl p-1 min-w-0">
                       <button
                         type="button"
                         onClick={handlePreviousDay}
-                        className="min-h-[40px] min-w-[40px] flex items-center justify-center hover:bg-muted rounded-lg transition-colors"
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center hover:bg-muted rounded-lg transition-colors shrink-0"
                         aria-label="Jour précédent"
                       >
                         <ChevronLeft className="w-5 h-5" />
                       </button>
-                      <span className="px-3 text-sm font-semibold whitespace-nowrap tabular-nums">
+                      <span className="px-2 sm:px-3 text-xs sm:text-sm font-semibold whitespace-nowrap tabular-nums truncate">
                         {format(selectedDate, 'dd MMMM yyyy', { locale: fr })}
                       </span>
                       <button
                         type="button"
                         onClick={handleNextDay}
-                        className="min-h-[40px] min-w-[40px] flex items-center justify-center hover:bg-muted rounded-lg transition-colors"
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center hover:bg-muted rounded-lg transition-colors shrink-0"
                         aria-label="Jour suivant"
                       >
                         <ChevronRight className="w-5 h-5" />
@@ -743,7 +742,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={handleResetToday}
-                        className="min-h-[40px] px-3 rounded-xl border bg-card hover:bg-muted text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                        className="min-h-[42px] px-2.5 sm:px-3 rounded-xl border bg-card hover:bg-muted text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap"
                       >
                         <Calendar className="w-3.5 h-3.5 text-primary" />
                         Aujourd’hui
@@ -771,7 +770,7 @@ export default function App() {
 
                 {isPastDate && (
                   <motion.div
-                    className="flex items-center gap-3 p-3 mb-6 text-sm rounded-xl bg-muted text-muted-foreground border"
+                    className="flex items-center gap-3 p-3 mb-4 sm:mb-6 text-xs sm:text-sm rounded-xl bg-muted text-muted-foreground border"
                     initial={{ opacity: 0, y: -10 }}
                     animate={{ opacity: 1, y: 0 }}
                   >
@@ -780,9 +779,9 @@ export default function App() {
                   </motion.div>
                 )}
 
-                <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
-                  <motion.div className="lg:col-span-3 flex flex-col items-center justify-center p-6 rounded-2xl border bg-card">
-                    <h2 className="text-xl font-semibold mb-4 text-foreground">Horloge 24h</h2>
+                <div className="grid grid-cols-1 lg:grid-cols-5 gap-5 lg:gap-8">
+                  <motion.div className="lg:col-span-3 flex flex-col items-center justify-center p-3.5 sm:p-6 rounded-2xl border bg-card">
+                    <h2 className="text-base sm:text-xl font-semibold mb-2 sm:mb-4 text-foreground">Horloge 24h</h2>
                     <Clock24h
                       activities={activitiesForSelectedDate}
                       completedSlots={completedSlotsSet}
@@ -792,7 +791,7 @@ export default function App() {
                       isPastDate={isPastDate}
                     />
                   </motion.div>
-                  <div className="lg:col-span-2">
+                  <div className="lg:col-span-2 min-w-0">
                     <ActivityList
                       activities={activitiesForSelectedDate}
                       completedSlots={completedSlotsSet}
@@ -807,18 +806,18 @@ export default function App() {
                 </div>
 
                 <motion.div
-                  className="grid grid-cols-2 gap-4 mt-8"
+                  className="grid grid-cols-2 gap-3 sm:gap-4 mt-5 sm:mt-8"
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.2 }}
                 >
-                  <div className="p-4 rounded-xl border bg-card text-center">
-                    <p className="text-sm text-muted-foreground">Temps prévu</p>
-                    <p className="text-2xl font-bold tabular-nums">{todayStats.totalPlanned}h</p>
+                  <div className="p-3.5 sm:p-4 rounded-xl border bg-card text-center">
+                    <p className="text-xs sm:text-sm text-muted-foreground">Temps prévu</p>
+                    <p className="text-xl sm:text-2xl font-bold tabular-nums">{todayStats.totalPlanned}h</p>
                   </div>
-                  <div className="p-4 rounded-xl border bg-card text-center">
-                    <p className="text-sm text-muted-foreground">Temps réalisé</p>
-                    <p className="text-2xl font-bold tabular-nums">{todayStats.totalCompleted}h</p>
+                  <div className="p-3.5 sm:p-4 rounded-xl border bg-card text-center">
+                    <p className="text-xs sm:text-sm text-muted-foreground">Temps réalisé</p>
+                    <p className="text-xl sm:text-2xl font-bold tabular-nums">{todayStats.totalCompleted}h</p>
                   </div>
                 </motion.div>
 
@@ -954,7 +953,7 @@ export default function App() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 16 }}
-            className="fixed bottom-20 md:bottom-5 right-4 z-[90] max-w-sm rounded-2xl bg-card border shadow-xl p-4 flex items-center gap-3"
+            className="fixed bottom-20 md:bottom-5 left-3 right-3 md:left-auto md:right-5 md:w-[380px] z-[90] rounded-2xl bg-card border shadow-xl p-3.5 sm:p-4 flex items-center gap-3"
           >
             <BrandAppIcon size="md" className="rounded-xl" />
             <div className="text-xs flex-1">

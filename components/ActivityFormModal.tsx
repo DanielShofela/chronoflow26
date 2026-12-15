@@ -248,14 +248,14 @@ export function ActivityFormModal({
 
   return (
     <motion.div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
     >
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onCancel} />
       <motion.div
-        className="relative z-10 w-full max-w-2xl max-h-[92vh] overflow-y-auto p-5 sm:p-6 rounded-2xl bg-card border shadow-xl"
+        className="relative z-10 w-full max-w-2xl max-h-[92dvh] overflow-y-auto p-4 sm:p-6 rounded-t-2xl sm:rounded-2xl bg-card border shadow-xl pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-6"
         role="dialog"
         aria-modal="true"
         aria-labelledby="activity-modal-title"
@@ -346,7 +346,7 @@ export function ActivityFormModal({
                   {manualIconOverride ? 'Personnalisée' : 'Auto'}
                 </span>
               </div>
-              <div className="relative flex items-center gap-2">
+              <div className="relative flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setShowEmojiPicker((p) => !p)}
@@ -357,7 +357,7 @@ export function ActivityFormModal({
                   <span className="text-2xl leading-none">{formData.icon}</span>
                   <span className="text-xs text-muted-foreground">Choisir</span>
                 </button>
-                <div className="flex flex-wrap gap-1">
+                <div className="flex flex-wrap gap-1.5">
                   {quickEmojiChoices.slice(0, 6).map((em) => (
                     <button
                       key={em}
@@ -377,14 +377,14 @@ export function ActivityFormModal({
                 </div>
                 {showEmojiPicker && (
                   <div
-                    className="absolute left-0 top-12 z-30 max-w-[calc(100vw-3rem)] overflow-hidden rounded-xl shadow-xl border"
+                    className="absolute left-0 top-12 z-30 w-[min(320px,calc(100vw-2rem))] overflow-hidden rounded-xl shadow-xl border"
                     ref={emojiPickerRef}
                   >
                     <EmojiPicker
                       onEmojiClick={(emojiObject) => handleManualEmoji(emojiObject.emoji)}
                       theme={theme === 'dark' ? Theme.DARK : Theme.LIGHT}
                       searchPlaceholder="Rechercher..."
-                      width={300}
+                      width="100%"
                     />
                   </div>
                 )}
@@ -765,18 +765,18 @@ export function ActivityFormModal({
             )}
           </div>
 
-          <div className="flex justify-end gap-3 pt-3 border-t">
+          <div className="grid grid-cols-2 sm:flex sm:justify-end gap-2.5 sm:gap-3 pt-3 border-t">
             <button
               type="button"
               onClick={onCancel}
-              className="min-h-[44px] px-6 font-semibold rounded-xl border hover:bg-muted transition-colors text-sm"
+              className="min-h-[44px] px-4 sm:px-6 font-semibold rounded-xl border hover:bg-muted transition-colors text-sm"
             >
               Annuler
             </button>
             <button
               type="submit"
               disabled={!formData.name.trim()}
-              className="min-h-[44px] px-6 font-semibold rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 transition-colors text-sm disabled:opacity-50"
+              className="min-h-[44px] px-4 sm:px-6 font-semibold rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 transition-colors text-sm disabled:opacity-50"
             >
               Sauvegarder
             </button>

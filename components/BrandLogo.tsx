@@ -38,9 +38,9 @@ function useActiveDomTheme(): 'light' | 'dark' {
 }
 
 const logoDimensions: Record<NonNullable<BrandLogoProps['size']>, string> = {
-  sm: 'w-32 h-11',
-  md: 'w-40 sm:w-44 h-12 sm:h-14',
-  lg: 'w-52 sm:w-60 h-16 sm:h-[74px]',
+  sm: 'w-[92px] sm:w-[108px] h-7 sm:h-8',
+  md: 'w-28 sm:w-32 h-8 sm:h-10',
+  lg: 'w-40 sm:w-48 h-12 sm:h-14',
 };
 
 /**
@@ -54,11 +54,13 @@ export function BrandLogo({
 }: BrandLogoProps) {
   const activeTheme = useActiveDomTheme();
   const src = getBrandLogoForTheme(activeTheme);
+  const hasHiddenClass = Boolean(className?.split(/\s+/).includes('hidden'));
 
   return (
     <span
       className={cn(
-        'inline-flex items-center justify-center overflow-hidden select-none shrink-0',
+        !hasHiddenClass && 'inline-flex',
+        'items-center justify-center overflow-hidden select-none shrink-0',
         logoDimensions[size],
         className
       )}

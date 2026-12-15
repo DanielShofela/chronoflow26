@@ -87,6 +87,12 @@
     border-color: hsl(var(--border));
   }
 
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
   html.light,
   html.light body {
     background-color: #ffffff;
@@ -98,6 +104,14 @@
     background-color: #031B50;
     color: #ffffff;
   }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .hatched {

@@ -111,7 +111,7 @@ export function InstallGuideModal({
             role="dialog"
             aria-modal="true"
             aria-labelledby="install-guide-title"
-            className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-card text-card-foreground border shadow-2xl p-5 sm:p-6 space-y-5"
+            className="relative z-10 w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl bg-card text-card-foreground border shadow-2xl p-4 sm:p-6 space-y-4 sm:space-y-5"
             initial={{ scale: 0.95, opacity: 0, y: 10 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.95, opacity: 0, y: 10 }}
@@ -121,7 +121,7 @@ export function InstallGuideModal({
               <div className="flex items-center gap-3.5 min-w-0">
                 <BrandAppIcon size="lg" className="rounded-xl shadow-md" />
                 <div className="min-w-0">
-                  <h2 id="install-guide-title" className="text-lg font-bold leading-snug">
+                  <h2 id="install-guide-title" className="text-base sm:text-lg font-bold leading-snug">
                     {guide.title}
                   </h2>
                   <p className="text-xs text-muted-foreground mt-0.5">{guide.subtitle}</p>
@@ -138,7 +138,7 @@ export function InstallGuideModal({
             </div>
 
             {/* Platform Switcher */}
-            <div className="flex flex-wrap gap-1.5 p-1 rounded-xl bg-muted">
+            <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-1.5 p-1 rounded-xl bg-muted">
               {platformTabs.map((tab) => {
                 const active = selectedPlatform === tab.id;
                 const Icon = tab.Icon;
@@ -148,7 +148,7 @@ export function InstallGuideModal({
                     type="button"
                     onClick={() => setSelectedPlatform(tab.id)}
                     className={cn(
-                      'flex-1 min-w-[82px] min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap',
+                      'sm:flex-1 min-h-[38px] px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap',
                       active
                         ? 'bg-background text-foreground shadow-sm'
                         : 'text-muted-foreground hover:text-foreground'

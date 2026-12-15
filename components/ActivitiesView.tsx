@@ -160,26 +160,26 @@ export function ActivitiesView({
 
   return (
     <motion.div
-      className="space-y-6 max-w-5xl mx-auto"
+      className="space-y-4 sm:space-y-6 max-w-5xl mx-auto"
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -12 }}
       transition={{ duration: 0.18 }}
     >
       {/* Top Title & Primary Action */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-muted transition-colors"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-muted transition-colors shrink-0 -ml-1.5 sm:ml-0"
             aria-label="Retour à l'horloge"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <div>
-            <h2 className="text-2xl font-bold">Activités</h2>
-            <p className="text-sm text-muted-foreground">
+          <div className="min-w-0">
+            <h2 className="text-xl sm:text-2xl font-bold truncate">Activités</h2>
+            <p className="text-xs sm:text-sm text-muted-foreground">
               Gérez votre programme quotidien, vos créneaux et vos archives
             </p>
           </div>
@@ -188,7 +188,7 @@ export function ActivitiesView({
         <button
           type="button"
           onClick={handleOpenCreate}
-          className="min-h-[44px] px-5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+          className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
           Nouvelle activité
@@ -196,7 +196,7 @@ export function ActivitiesView({
       </div>
 
       {/* Catalogue vs History Principle */}
-      <div className="p-3.5 rounded-xl border bg-card/70 text-xs text-muted-foreground flex items-start gap-2.5">
+      <div className="p-3 sm:p-3.5 rounded-xl border bg-card/70 text-xs text-muted-foreground flex items-start gap-2.5">
         <History className="w-4 h-4 text-primary shrink-0 mt-0.5" />
         <p className="leading-relaxed">
           La modification, l’archivage ou la suppression d’une activité met à jour votre programme futur sans jamais altérer vos journées passées déjà enregistrées.
@@ -204,15 +204,15 @@ export function ActivitiesView({
       </div>
 
       {/* Main Catalogue Card */}
-      <section className="p-5 sm:p-6 rounded-2xl border bg-card space-y-5">
+      <section className="p-3.5 sm:p-6 rounded-2xl border bg-card space-y-4 sm:space-y-5">
         {/* Status Tabs + Trash Empty Action */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-          <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-muted">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b pb-3">
+          <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-muted w-full sm:w-auto">
             {(
               [
                 { id: 'active', label: `Actives (${activeActivities.length})` },
                 { id: 'archived', label: `Archivées (${archivedActivities.length})` },
-                { id: 'deleted', label: `Supprimées (${deletedActivities.length})` },
+                { id: 'deleted', label: `Corbeille (${deletedActivities.length})` },
               ] as const
             ).map((item) => (
               <button
@@ -220,7 +220,7 @@ export function ActivitiesView({
                 type="button"
                 onClick={() => setTab(item.id)}
                 className={cn(
-                  'min-h-[38px] px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap',
+                  'min-h-[38px] px-2 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap truncate',
                   tab === item.id
                     ? 'bg-background text-foreground shadow-sm'
                     : 'text-muted-foreground hover:text-foreground'
@@ -235,7 +235,7 @@ export function ActivitiesView({
             <button
               type="button"
               onClick={() => setConfirmEmptyTrash(true)}
-              className="min-h-[38px] px-3.5 rounded-xl border text-destructive hover:bg-destructive/10 text-xs font-semibold inline-flex items-center gap-1.5"
+              className="w-full sm:w-auto min-h-[38px] px-3.5 rounded-xl border text-destructive hover:bg-destructive/10 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
             >
               <Trash2 className="w-3.5 h-3.5" />
               Vider la corbeille
@@ -267,7 +267,7 @@ export function ActivitiesView({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap sm:overflow-visible pb-0.5 sm:pb-0">
             {(
               [
                 { id: 'all', label: 'Toutes' },
@@ -281,7 +281,7 @@ export function ActivitiesView({
                 type="button"
                 onClick={() => setQuickFilter(filter.id)}
                 className={cn(
-                  'min-h-[38px] px-3 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap',
+                  'min-h-[38px] px-3 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap shrink-0',
                   quickFilter === filter.id
                     ? 'bg-primary text-primary-foreground border-primary'
                     : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground'
@@ -345,46 +345,46 @@ export function ActivitiesView({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                  <div className="flex items-center justify-end gap-1.5 w-full sm:w-auto border-t sm:border-t-0 pt-2.5 sm:pt-0 shrink-0">
                     <button
                       type="button"
                       onClick={() => handleOpenEdit(activity)}
-                      className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl hover:bg-muted text-foreground inline-flex items-center gap-1.5 text-xs font-medium transition-colors"
+                      className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl border sm:border-0 bg-muted/40 sm:bg-transparent hover:bg-muted text-foreground inline-flex items-center gap-1.5 text-xs font-medium transition-colors"
                       aria-label={`Modifier ${activity.name}`}
                       title="Modifier"
                     >
                       <Edit className="w-4 h-4" />
-                      <span className="hidden lg:inline">Modifier</span>
+                      <span className="sm:hidden lg:inline">Modifier</span>
                     </button>
 
                     {tab === 'active' ? (
                       <button
                         type="button"
                         onClick={() => void onArchiveActivity(activity.id, true)}
-                        className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl hover:bg-muted text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-xs font-medium transition-colors"
+                        className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl border sm:border-0 bg-muted/40 sm:bg-transparent hover:bg-muted text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-xs font-medium transition-colors"
                         aria-label={`Archiver ${activity.name}`}
                         title="Archiver"
                       >
                         <Archive className="w-4 h-4" />
-                        <span className="hidden lg:inline">Archiver</span>
+                        <span className="sm:hidden lg:inline">Archiver</span>
                       </button>
                     ) : (
                       <button
                         type="button"
                         onClick={() => void onArchiveActivity(activity.id, false)}
-                        className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl hover:bg-muted text-primary inline-flex items-center gap-1.5 text-xs font-medium transition-colors"
+                        className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl border sm:border-0 bg-muted/40 sm:bg-transparent hover:bg-muted text-primary inline-flex items-center gap-1.5 text-xs font-medium transition-colors"
                         aria-label={`Désarchiver ${activity.name}`}
                         title="Restaurer dans les actives"
                       >
                         <ArchiveRestore className="w-4 h-4" />
-                        <span className="hidden lg:inline">Restaurer</span>
+                        <span className="sm:hidden lg:inline">Restaurer</span>
                       </button>
                     )}
 
                     <button
                       type="button"
                       onClick={() => void onMoveToTrash(activity.id)}
-                      className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl hover:bg-destructive/10 text-destructive inline-flex items-center gap-1.5 text-xs font-medium transition-colors"
+                      className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl border sm:border-0 bg-muted/40 sm:bg-transparent hover:bg-destructive/10 text-destructive inline-flex items-center gap-1.5 text-xs font-medium transition-colors"
                       aria-label={`Supprimer ${activity.name}`}
                       title="Déplacer vers la corbeille"
                     >
@@ -450,7 +450,7 @@ export function ActivitiesView({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                  <div className="flex items-center justify-end gap-2 w-full sm:w-auto border-t sm:border-t-0 pt-2.5 sm:pt-0 shrink-0">
                     <button
                       type="button"
                       onClick={() => void onRestoreFromTrash(activity.id)}

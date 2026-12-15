@@ -39,12 +39,12 @@ export function ActivityList({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <h2 className="text-xl font-semibold">Activités du jour</h2>
+    <div className="space-y-3 sm:space-y-4">
+      <div className="flex justify-between items-center gap-3">
+        <h2 className="text-lg sm:text-xl font-semibold">Activités du jour</h2>
         <motion.button
           onClick={onGoToSettings}
-          className="flex items-center gap-2 text-sm text-primary font-medium hover:underline"
+          className="min-h-[40px] px-2 -mr-2 flex items-center gap-1.5 text-sm text-primary font-medium hover:underline shrink-0"
           whileTap={{ scale: 0.95 }}
         >
           <PlusCircle className="w-4 h-4" />
@@ -55,7 +55,7 @@ export function ActivityList({
       <AnimatePresence>
         {activities.length > 0 ? (
           <motion.div
-            className="space-y-3"
+            className="space-y-2.5 sm:space-y-3"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -71,31 +71,31 @@ export function ActivityList({
                   exit={{ opacity: 0, x: -20 }}
                   className={cn(
                     "rounded-xl border transition-all duration-200",
-                    density === 'compact' ? 'p-3' : 'p-4',
+                    density === 'compact' ? 'p-3' : 'p-3.5 sm:p-4',
                     completed ? 'bg-muted/50 border-dashed' : 'bg-card'
                   )}
                 >
-                  <div className="flex justify-between items-start">
-                    <div className="flex items-center gap-3">
-                      <span className="text-2xl">{activity.icon}</span>
-                      <div>
-                        <div className="flex items-center gap-2">
+                  <div className="flex justify-between items-start gap-2.5">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <span className="text-2xl shrink-0">{activity.icon}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
                            {streaks[activity.id] > 0 && <StreakFlame streakCount={streaks[activity.id]} />}
-                           <h3 className={cn("font-semibold", completed && 'line-through text-muted-foreground')}>
+                           <h3 className={cn("font-semibold truncate", completed && 'line-through text-muted-foreground')}>
                             {activity.name}
                           </h3>
                           {activity.reminderMinutes && activity.reminderMinutes > 0 && (
-                            <span title={`Rappel ${activity.reminderMinutes} minutes avant.`}>
+                            <span title={`Rappel ${activity.reminderMinutes} minutes avant.`} className="shrink-0">
                               <Bell className="w-4 h-4 text-amber-500" />
                             </span>
                           )}
                         </div>
-                        <p className="text-sm text-muted-foreground">
+                        <p className="text-xs sm:text-sm text-muted-foreground tabular-nums">
                           {activity.slots.length} créneau{activity.slots.length > 1 ? 'x' : ''}
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center shrink-0 pt-0.5">
                        {completed ? (
                          <CheckCircle className="w-5 h-5 text-green-500" />
                        ) : (
@@ -103,7 +103,7 @@ export function ActivityList({
                        )}
                     </div>
                   </div>
-                  <div className="mt-3 flex flex-wrap gap-1">
+                  <div className="mt-3 flex flex-wrap gap-1.5">
                     {activity.slots.map(hour => {
                       const isCompleted = completedSlots.has(getSlotKey(hour));
                       const label = formatHourLabel(hour, timeFormat);
@@ -113,7 +113,7 @@ export function ActivityList({
                           onClick={() => onSlotToggle(hour)}
                           disabled={isPastDate}
                           className={cn(
-                            "min-h-[40px] min-w-[44px] px-2 text-xs font-bold tabular-nums rounded-md flex items-center justify-center transition-all whitespace-nowrap",
+                            "min-h-[40px] min-w-[46px] px-2 text-xs font-bold tabular-nums rounded-lg flex items-center justify-center transition-all whitespace-nowrap",
                             isCompleted
                               ? isColorLight(activity.color) ? 'text-black shadow-inner' : 'text-white shadow-inner'
                               : "bg-muted hover:bg-muted/80",
@@ -137,15 +137,15 @@ export function ActivityList({
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 10 }}
-            className="text-center py-10 border-2 border-dashed rounded-xl bg-card"
+            className="text-center py-8 px-4 border-2 border-dashed rounded-xl bg-card"
           >
             {totalActivitiesCount === 0 ? (
               <>
                 <h3 className="text-lg font-semibold text-foreground">Bienvenue !</h3>
-                <p className="mt-2 text-muted-foreground">Prêt à organiser votre journée ?<br/>Créez votre première activité pour commencer.</p>
+                <p className="mt-2 text-sm text-muted-foreground">Prêt à organiser votre journée ?<br/>Créez votre première activité pour commencer.</p>
                 <button
                   onClick={onGoToSettings}
-                  className="mt-6 inline-flex items-center gap-2 px-6 h-12 bg-primary text-primary-foreground rounded-lg font-semibold text-base hover:bg-primary/90 transition-colors"
+                  className="mt-5 inline-flex items-center gap-2 px-5 h-11 bg-primary text-primary-foreground rounded-xl font-semibold text-sm hover:bg-primary/90 transition-colors"
                 >
                   <PlusCircle className="w-5 h-5" />
                   Créer ma première activité
@@ -153,8 +153,8 @@ export function ActivityList({
               </>
             ) : (
               <>
-                <p className="text-muted-foreground">Aucune activité prévue pour aujourd'hui.</p>
-                <button onClick={onGoToSettings} className="mt-4 text-primary font-semibold hover:underline">
+                <p className="text-sm text-muted-foreground">Aucune activité prévue pour aujourd'hui.</p>
+                <button onClick={onGoToSettings} className="mt-3 min-h-[40px] px-3 text-sm text-primary font-semibold hover:underline">
                   Ajouter une activité
                 </button>
               </>

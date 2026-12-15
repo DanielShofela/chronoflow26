@@ -284,25 +284,25 @@ export function AccountView({
 
   return (
     <motion.div
-      className="space-y-6 max-w-4xl mx-auto"
+      className="space-y-4 sm:space-y-6 max-w-4xl mx-auto"
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -12 }}
       transition={{ duration: 0.18 }}
     >
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-muted transition-colors"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-muted transition-colors shrink-0 -ml-1.5 sm:ml-0"
             aria-label="Retour à l'horloge"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <div>
-            <h2 className="text-2xl font-bold">Mon compte</h2>
-            <p className="text-sm text-muted-foreground">
+          <div className="min-w-0">
+            <h2 className="text-xl sm:text-2xl font-bold truncate">Mon compte</h2>
+            <p className="text-xs sm:text-sm text-muted-foreground truncate">
               Identité, sécurité et sessions connectées
             </p>
           </div>
@@ -323,24 +323,24 @@ export function AccountView({
       )}
 
       {!user ? (
-        <div className="p-6 sm:p-8 rounded-2xl border bg-card space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-5">
-            <div className="w-16 h-16 rounded-full bg-muted border flex items-center justify-center shrink-0">
-              <UserIcon className="w-8 h-8 text-muted-foreground" />
+        <div className="p-4 sm:p-8 rounded-2xl border bg-card space-y-5 sm:space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-5">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-muted border flex items-center justify-center shrink-0">
+              <UserIcon className="w-7 h-7 sm:w-8 sm:h-8 text-muted-foreground" />
             </div>
             <div className="space-y-1.5 flex-1">
-              <h3 className="text-xl font-bold">Mode invité actif</h3>
-              <p className="text-sm text-muted-foreground leading-relaxed">
+              <h3 className="text-lg sm:text-xl font-bold">Mode invité actif</h3>
+              <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
                 Vous utilisez actuellement CHRONOFLOW sans compte. Vos activités sont enregistrées localement sur cet appareil. Connectez-vous pour synchroniser votre profil entre vos appareils.
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-3 pt-2 border-t">
+          <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 pt-2 border-t">
             <button
               type="button"
               onClick={() => onOpenAuth('login')}
-              className="min-h-[44px] px-5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 inline-flex items-center gap-2 transition-colors"
+              className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 inline-flex items-center justify-center gap-2 transition-colors"
             >
               <LogIn className="w-4 h-4" />
               Se connecter
@@ -348,7 +348,7 @@ export function AccountView({
             <button
               type="button"
               onClick={() => onOpenAuth('signup')}
-              className="min-h-[44px] px-5 rounded-xl border bg-background text-sm font-semibold hover:bg-muted inline-flex items-center gap-2 transition-colors"
+              className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl border bg-background text-sm font-semibold hover:bg-muted inline-flex items-center justify-center gap-2 transition-colors"
             >
               <UserPlus className="w-4 h-4" />
               Créer un compte
@@ -394,26 +394,26 @@ export function AccountView({
           )}
 
           {/* Profile Identity Header Card */}
-          <section className="p-6 rounded-2xl border bg-card space-y-6">
+          <section className="p-4 sm:p-6 rounded-2xl border bg-card space-y-5 sm:space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-4 min-w-0">
+              <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
                 <UserAvatar
                   user={user}
                   profileExtras={{ ...profileExtras, avatarMode, customPhotoUrl, avatarColor }}
                   size="xl"
                 />
-                <div className="min-w-0 space-y-1">
-                  <h3 className="text-xl font-bold truncate">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <h3 className="text-lg sm:text-xl font-bold truncate">
                     {user.displayName || user.email?.split('@')[0] || 'Utilisateur'}
                   </h3>
-                  <div className="text-sm text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <div className="text-xs sm:text-sm text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
                     {profileExtras.username && (
                       <>
                         <span className="font-medium text-foreground">@{profileExtras.username}</span>
                         <span aria-hidden="true">·</span>
                       </>
                     )}
-                    <span className="truncate">{user.email || 'E-mail non renseigné'}</span>
+                    <span className="truncate max-w-full">{user.email || 'E-mail non renseigné'}</span>
                   </div>
                   <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
                     <span
@@ -441,7 +441,7 @@ export function AccountView({
               <button
                 type="button"
                 onClick={() => setShowAvatarEditor((prev) => !prev)}
-                className="min-h-[42px] px-4 rounded-xl border bg-background hover:bg-muted text-sm font-medium inline-flex items-center gap-2 shrink-0 self-start sm:self-center transition-colors"
+                className="w-full sm:w-auto min-h-[42px] px-4 rounded-xl border bg-background hover:bg-muted text-sm font-medium inline-flex items-center justify-center gap-2 shrink-0 transition-colors"
               >
                 <Camera className="w-4 h-4 text-primary" />
                 {avatarSaved ? 'Photo enregistrée' : 'Modifier la photo'}
@@ -600,7 +600,7 @@ export function AccountView({
                 <button
                   type="submit"
                   disabled={busy || !displayName.trim()}
-                  className="min-h-[42px] px-5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 inline-flex items-center gap-2 disabled:opacity-50"
+                  className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 inline-flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   {profileSaved ? (
                     <>
@@ -672,7 +672,7 @@ export function AccountView({
           )}
 
           {/* Sign-in Method & Password Security */}
-          <section className="p-6 rounded-2xl border bg-card space-y-5">
+          <section className="p-4 sm:p-6 rounded-2xl border bg-card space-y-5">
             <h4 className="text-base font-semibold">Connexion et sécurité</h4>
 
             <div className="space-y-3">
@@ -693,7 +693,7 @@ export function AccountView({
                     type="button"
                     onClick={() => void handleSendPasswordReset()}
                     disabled={busy}
-                    className="min-h-[40px] px-3.5 rounded-xl border text-xs font-medium hover:bg-muted inline-flex items-center gap-2 self-start sm:self-auto"
+                    className="w-full sm:w-auto min-h-[40px] px-3.5 rounded-xl border text-xs font-medium hover:bg-muted inline-flex items-center justify-center gap-2"
                   >
                     <Mail className="w-3.5 h-3.5 text-primary" />
                     Recevoir un lien de réinitialisation
@@ -743,18 +743,18 @@ export function AccountView({
                           required
                         />
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex flex-col sm:flex-row gap-2">
                         <button
                           type="submit"
                           disabled={busy}
-                          className="min-h-[40px] px-4 rounded-xl bg-primary text-primary-foreground text-sm font-semibold"
+                          className="w-full sm:w-auto min-h-[42px] px-4 rounded-xl bg-primary text-primary-foreground text-sm font-semibold"
                         >
                           Mettre à jour
                         </button>
                         <button
                           type="button"
                           onClick={() => setShowPasswordForm(false)}
-                          className="min-h-[40px] px-4 rounded-xl border text-sm hover:bg-muted"
+                          className="w-full sm:w-auto min-h-[42px] px-4 rounded-xl border text-sm hover:bg-muted"
                         >
                           Annuler
                         </button>
@@ -767,13 +767,13 @@ export function AccountView({
           </section>
 
           {/* Connected Devices & Sessions */}
-          <section className="p-6 rounded-2xl border bg-card space-y-4">
+          <section className="p-4 sm:p-6 rounded-2xl border bg-card space-y-4">
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Smartphone className="w-5 h-5 text-primary" />
-                <h4 className="text-base font-semibold">Appareils et sessions connectés</h4>
+              <div className="flex items-center gap-2 min-w-0">
+                <Smartphone className="w-5 h-5 text-primary shrink-0" />
+                <h4 className="text-base font-semibold truncate">Appareils et sessions connectés</h4>
               </div>
-              <span className="text-xs text-muted-foreground tabular-nums">
+              <span className="text-xs text-muted-foreground tabular-nums shrink-0">
                 {devices.length} appareil{devices.length > 1 ? 's' : ''}
               </span>
             </div>
@@ -790,8 +790,8 @@ export function AccountView({
                       key={dev.deviceId}
                       className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-sm"
                     >
-                      <div>
-                        <p className="font-medium text-foreground">
+                      <div className="min-w-0">
+                        <p className="font-medium text-foreground truncate">
                           {dev.label}
                           {isCurrent ? ' · Cet appareil' : ''}
                         </p>
@@ -799,7 +799,7 @@ export function AccountView({
                           {dev.isStandalonePwa ? 'Application installée (PWA)' : 'Navigateur web'} · {lastSeenText}
                         </p>
                       </div>
-                      <span className="text-xs font-mono text-muted-foreground tabular-nums">
+                      <span className="text-xs font-mono text-muted-foreground tabular-nums shrink-0">
                         {dev.deviceId.slice(0, 14)}
                       </span>
                     </div>
@@ -816,13 +816,13 @@ export function AccountView({
           </section>
 
           {/* Sign Out & Account Deletion */}
-          <section className="p-6 rounded-2xl border bg-card space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <section className="p-4 sm:p-6 rounded-2xl border bg-card space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={handleSignOutClick}
                 disabled={busy}
-                className="min-h-[44px] px-5 rounded-xl border hover:bg-muted text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+                className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl border hover:bg-muted text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <LogOut className="w-4 h-4" />
                 Se déconnecter
@@ -832,7 +832,7 @@ export function AccountView({
                 type="button"
                 onClick={() => setShowDeleteConfirm(true)}
                 disabled={busy}
-                className="min-h-[44px] px-5 rounded-xl text-destructive hover:bg-destructive/10 text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+                className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl text-destructive hover:bg-destructive/10 text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <Trash2 className="w-4 h-4" />
                 Supprimer définitivement le compte

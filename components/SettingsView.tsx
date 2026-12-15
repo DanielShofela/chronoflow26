@@ -236,25 +236,25 @@ export function SettingsView({
 
   return (
     <motion.div
-      className="space-y-6 max-w-6xl mx-auto"
+      className="space-y-4 sm:space-y-6 max-w-6xl mx-auto"
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -12 }}
       transition={{ duration: 0.18 }}
     >
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-muted transition-colors"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-muted transition-colors shrink-0 -ml-1.5 sm:ml-0"
             aria-label="Retour à l'horloge"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <div>
-            <h2 className="text-2xl font-bold">Paramètres</h2>
-            <p className="text-sm text-muted-foreground">
+          <div className="min-w-0">
+            <h2 className="text-xl sm:text-2xl font-bold truncate">Paramètres</h2>
+            <p className="text-xs sm:text-sm text-muted-foreground truncate">
               Configuration générale et préférences de CHRONOFLOW
             </p>
           </div>
@@ -262,10 +262,10 @@ export function SettingsView({
       </div>
 
       {/* Responsive Category Rail (Horizontal on mobile, Sidebar on desktop) */}
-      <div className="grid grid-cols-1 md:grid-cols-[240px_1fr] gap-6 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-[240px_1fr] gap-4 sm:gap-6 items-start">
         <nav
           aria-label="Catégories des paramètres"
-          className="flex md:flex-col gap-1.5 overflow-x-auto pb-2 md:pb-0 md:sticky md:top-4"
+          className="flex md:flex-col gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0 pb-1.5 md:pb-0 md:sticky md:top-20"
         >
           {CATEGORIES.map((cat) => {
             const active = activeCategory === cat.id;
@@ -276,7 +276,7 @@ export function SettingsView({
                 type="button"
                 onClick={() => setActiveCategory(cat.id)}
                 className={cn(
-                  'min-h-[44px] px-3.5 py-2.5 rounded-xl text-left flex items-center gap-3 transition-colors whitespace-nowrap md:whitespace-normal shrink-0',
+                  'min-h-[42px] px-3 sm:px-3.5 py-2 rounded-xl text-left flex items-center gap-2.5 sm:gap-3 transition-colors whitespace-nowrap md:whitespace-normal shrink-0',
                   active
                     ? 'bg-primary text-primary-foreground font-semibold'
                     : 'bg-card md:bg-transparent border md:border-transparent hover:bg-muted text-foreground'
@@ -284,26 +284,26 @@ export function SettingsView({
                 aria-current={active ? 'page' : undefined}
               >
                 <Icon className={cn('w-4 h-4 shrink-0', active ? 'text-primary-foreground' : 'text-muted-foreground')} />
-                <span className="text-sm">{cat.label}</span>
+                <span className="text-xs sm:text-sm">{cat.label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-5 sm:space-y-6">
           {/* A. Apparence */}
           {activeCategory === 'appearance' && (
-            <section className="p-6 rounded-2xl border bg-card space-y-6">
+            <section className="p-4 sm:p-6 rounded-2xl border bg-card space-y-5 sm:space-y-6">
               <div>
                 <h3 className="text-lg font-semibold">Apparence</h3>
-                <p className="text-sm text-muted-foreground mt-0.5">
+                <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
                   Personnalisez le thème visuel et les éléments affichés autour de l’horloge.
                 </p>
               </div>
 
               <div className="space-y-3">
                 <label className="text-sm font-medium block">Thème de l’application</label>
-                <div className="grid grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
                   {(
                     [
                       { id: 'light', label: 'Clair', icon: Sun },
@@ -319,7 +319,7 @@ export function SettingsView({
                         type="button"
                         onClick={() => handleSelectThemeMode(opt.id)}
                         className={cn(
-                          'min-h-[48px] px-3 py-2.5 rounded-xl border text-sm font-semibold flex items-center justify-center gap-2 transition-colors',
+                          'min-h-[48px] px-2 sm:px-3 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 transition-colors',
                           selected
                             ? 'bg-primary text-primary-foreground border-primary'
                             : 'bg-background hover:bg-muted text-foreground'
@@ -428,7 +428,7 @@ export function SettingsView({
 
           {/* B. Notifications */}
           {activeCategory === 'notifications' && (
-            <section className="p-6 rounded-2xl border bg-card space-y-6">
+            <section className="p-4 sm:p-6 rounded-2xl border bg-card space-y-5 sm:space-y-6">
               <div>
                 <h3 className="text-lg font-semibold">Notifications</h3>
                 <p className="text-sm text-muted-foreground mt-0.5">
@@ -531,10 +531,10 @@ export function SettingsView({
 
           {/* C. Temps et calendrier */}
           {activeCategory === 'calendar' && (
-            <section className="p-6 rounded-2xl border bg-card space-y-6">
+            <section className="p-4 sm:p-6 rounded-2xl border bg-card space-y-5 sm:space-y-6">
               <div>
                 <h3 className="text-lg font-semibold">Temps et calendrier</h3>
-                <p className="text-sm text-muted-foreground mt-0.5">
+                <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
                   Définissez vos repères horaires pour l’horloge, la planification et les statistiques.
                 </p>
               </div>
@@ -544,7 +544,7 @@ export function SettingsView({
                   <Clock className="w-4 h-4 text-primary" />
                   Format d’affichage de l’heure
                 </label>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     onClick={() => setTimeFormat('24h')}
@@ -653,7 +653,7 @@ export function SettingsView({
 
           {/* E. Langue et accessibilité */}
           {activeCategory === 'accessibility' && (
-            <section className="p-6 rounded-2xl border bg-card space-y-6">
+            <section className="p-4 sm:p-6 rounded-2xl border bg-card space-y-5 sm:space-y-6">
               <div>
                 <h3 className="text-lg font-semibold">Langue et accessibilité</h3>
                 <p className="text-sm text-muted-foreground mt-0.5">
@@ -734,17 +734,17 @@ export function SettingsView({
 
           {/* F. Confidentialité et données */}
           {activeCategory === 'privacy' && (
-            <section className="p-6 rounded-2xl border bg-card space-y-6">
+            <section className="p-4 sm:p-6 rounded-2xl border bg-card space-y-5 sm:space-y-6">
               <div>
                 <h3 className="text-lg font-semibold">Confidentialité et données</h3>
-                <p className="text-sm text-muted-foreground mt-0.5">
+                <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
                   Contrôlez vos sauvegardes, l’importation locale et la conservation de vos données.
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl bg-muted/40 border space-y-1.5">
+              <div className="p-3.5 sm:p-4 rounded-xl bg-muted/40 border space-y-1.5">
                 <div className="flex items-center gap-2 text-sm font-semibold">
-                  <ShieldCheck className="w-4 h-4 text-primary" />
+                  <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
                   <span>Emplacement et état des données</span>
                 </div>
                 <p className="text-xs text-muted-foreground">{storageDescription}</p>
@@ -777,7 +777,7 @@ export function SettingsView({
                   <button
                     type="button"
                     onClick={onExportBackup}
-                    className="min-h-[42px] px-4 rounded-xl border bg-background hover:bg-muted text-sm font-semibold inline-flex items-center gap-2 shrink-0"
+                    className="w-full sm:w-auto min-h-[42px] px-4 rounded-xl border bg-background hover:bg-muted text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0"
                   >
                     <Download className="w-4 h-4 text-primary" />
                     Exporter JSON
@@ -795,7 +795,7 @@ export function SettingsView({
                     <button
                       type="button"
                       onClick={onOpenMigration}
-                      className="min-h-[42px] px-4 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-sm font-semibold inline-flex items-center gap-2 shrink-0"
+                      className="w-full sm:w-auto min-h-[42px] px-4 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0"
                     >
                       <UploadCloud className="w-4 h-4" />
                       Ouvrir l’assistant
@@ -816,7 +816,7 @@ export function SettingsView({
                     <button
                       type="button"
                       onClick={() => setConfirmEmptyTrashOpen(true)}
-                      className="min-h-[42px] px-4 rounded-xl border text-destructive hover:bg-destructive/10 text-sm font-semibold inline-flex items-center gap-2 shrink-0"
+                      className="w-full sm:w-auto min-h-[42px] px-4 rounded-xl border text-destructive hover:bg-destructive/10 text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0"
                     >
                       <Trash2 className="w-4 h-4" />
                       Vider la corbeille
@@ -835,7 +835,7 @@ export function SettingsView({
                     <button
                       type="button"
                       onClick={() => setConfirmResetGuestOpen(true)}
-                      className="min-h-[42px] px-4 rounded-xl border text-destructive hover:bg-destructive/10 text-sm font-semibold inline-flex items-center gap-2 shrink-0"
+                      className="w-full sm:w-auto min-h-[42px] px-4 rounded-xl border text-destructive hover:bg-destructive/10 text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0"
                     >
                       <RotateCcw className="w-4 h-4" />
                       Réinitialiser
@@ -853,7 +853,7 @@ export function SettingsView({
                   <button
                     type="button"
                     onClick={onNavigateToAccount}
-                    className="min-h-[42px] px-4 rounded-xl border hover:bg-muted text-sm font-semibold inline-flex items-center gap-2 shrink-0"
+                    className="w-full sm:w-auto min-h-[42px] px-4 rounded-xl border hover:bg-muted text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0"
                   >
                     <UserCheck className="w-4 h-4 text-primary" />
                     Ouvrir Mon compte
@@ -889,8 +889,8 @@ export function SettingsView({
 
           {/* G. Assistance et informations */}
           {activeCategory === 'support' && (
-            <div className="space-y-6">
-              <section className="p-6 rounded-2xl border bg-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-5 sm:space-y-6">
+              <section className="p-4 sm:p-6 rounded-2xl border bg-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
                   <BrandLogo size="sm" />
                   <p className="text-xs text-muted-foreground pt-1 tabular-nums">
