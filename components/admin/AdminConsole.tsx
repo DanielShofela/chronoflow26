@@ -83,7 +83,7 @@ export function AdminConsole({
     setError(null);
     try {
       const [fetchedUsers, fetchedStats, fetchedRoles, fetchedLogs] = await Promise.all([
-        hasPermission('users:read') || hasPermission('stats:read') ? fetchUserDirectory() : Promise.resolve([]),
+        hasPermission('users:read') ? fetchUserDirectory() : Promise.resolve([]),
         hasPermission('stats:read') ? fetchPlatformStats() : Promise.resolve(null),
         isSuperAdmin ? fetchAdminRoles() : Promise.resolve([]),
         hasPermission('audit:read') || isSuperAdmin ? fetchAuditLogs() : Promise.resolve([]),
@@ -93,12 +93,25 @@ export function AdminConsole({
       setAdminRoles(fetchedRoles);
       setAuditLogs(fetchedLogs);
 
-      if (hasPermission('stats:read') && fetchedUsers.length > 0) {
+      if (hasPermission('users:read') && hasPermission('stats:read') && fetchedUsers.length > 0) {
         const reconciled = await reconcilePlatformStats(fetchedUsers, fetchedStats?.superAdminCount);
         setStats(reconciled);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur de chargement de la console.');
+      if (err instanceof Error) {
+        try {
+          const parsed = JSON.parse(err.message);
+          setError(
+            parsed?.error
+              ? `${parsed.error} (${parsed.operationType || 'read'} ${parsed.path || ''})`
+              : err.message
+          );
+        } catch {
+          setError(err.message);
+        }
+      } else {
+        setError('Erreur de chargement de la console.');
+      }
     } finally {
       setLoading(false);
     }

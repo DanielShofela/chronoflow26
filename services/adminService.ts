@@ -8,6 +8,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
@@ -181,7 +182,9 @@ export async function bootstrapFirstSuperAdmin(
 
 export async function fetchUserDirectory(): Promise<UserDirectoryEntry[]> {
   try {
-    const snap = await getDocs(query(collection(db, 'userDirectory'), limit(300)));
+    const snap = await getDocs(
+      query(collection(db, 'userDirectory'), where('status', 'in', ['active', 'suspended']), limit(300))
+    );
     const list: UserDirectoryEntry[] = [];
     snap.forEach((d) => {
       const data = d.data();
@@ -203,7 +206,9 @@ export async function fetchUserDirectory(): Promise<UserDirectoryEntry[]> {
 
 export async function fetchAdminRoles(): Promise<AdminRoleRecord[]> {
   try {
-    const snap = await getDocs(query(collection(db, 'adminRoles'), limit(100)));
+    const snap = await getDocs(
+      query(collection(db, 'adminRoles'), where('role', 'in', ['ADMIN', 'SUPER_ADMIN']), limit(100))
+    );
     const list: AdminRoleRecord[] = [];
     snap.forEach((d) => {
       const data = d.data();
@@ -224,7 +229,9 @@ export async function fetchAdminRoles(): Promise<AdminRoleRecord[]> {
 
 export async function fetchAuditLogs(): Promise<AdminAuditLog[]> {
   try {
-    const snap = await getDocs(query(collection(db, 'adminAuditLogs'), limit(150)));
+    const snap = await getDocs(
+      query(collection(db, 'adminAuditLogs'), where('actorRole', 'in', ['ADMIN', 'SUPER_ADMIN']), limit(150))
+    );
     const list: AdminAuditLog[] = [];
     snap.forEach((d) => {
       const data = d.data();

@@ -32,10 +32,16 @@ export function AdminDashboardTab({ users, stats }: AdminDashboardTabProps) {
       ? users.filter((u) => u.status === 'suspended').length
       : stats?.suspendedUsers || 0;
 
-    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-    const newLast7Days = users.filter((u) => u.createdAtMs >= sevenDaysAgo).length;
-
     const today = new Date();
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const newLast7Days =
+      users.length > 0
+        ? users.filter((u) => u.createdAtMs >= sevenDaysAgo).length
+        : Array.from({ length: 7 }, (_, idx) => getLocalDateKey(subDays(today, idx))).reduce(
+            (sum, key) => sum + (stats?.dailySignups?.[key] || 0),
+            0
+          );
+
     const signupSeries = Array.from({ length: 14 }, (_, idx) => {
       const day = subDays(today, 13 - idx);
       const key = getLocalDateKey(day);

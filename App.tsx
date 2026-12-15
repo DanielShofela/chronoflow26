@@ -47,7 +47,6 @@ import { OnboardingGuide } from './components/OnboardingGuide';
 import { BottomNavBar } from './components/BottomNavBar';
 import { AuthModal } from './components/AuthModal';
 import { MigrationModal } from './components/MigrationModal';
-import { SyncStatusBadge } from './components/SyncStatusBadge';
 import { AdminConsole } from './components/admin/AdminConsole';
 
 export default function App() {
@@ -503,21 +502,15 @@ export default function App() {
             animate: { opacity: 1, y: 0 },
           }}
         >
-          <div className="flex items-center gap-3 mb-4 sm:mb-0">
-            <h1 className="text-2xl font-bold">
-              <button
-                onClick={() => setCurrentView('main')}
-                className="transition-colors hover:text-primary focus:outline-none"
-                aria-label="Retour à l'accueil"
-              >
-                ChronoFlow
-              </button>
-            </h1>
-            <SyncStatusBadge
-              status={syncStatus}
-              onClick={() => (user ? setCurrentView('settings') : openAuth('login'))}
-            />
-          </div>
+          <h1 className="text-2xl font-bold mb-4 sm:mb-0">
+            <button
+              onClick={() => setCurrentView('main')}
+              className="transition-colors hover:text-primary focus:outline-none"
+              aria-label="Retour à l'accueil"
+            >
+              ChronoFlow
+            </button>
+          </h1>
           <div className="flex items-center gap-2 md:gap-4 flex-wrap justify-center">
             <div className="flex items-center gap-2 bg-muted rounded-lg p-1">
               <button
