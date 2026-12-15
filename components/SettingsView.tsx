@@ -1,13 +1,18 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Plus, Edit, Trash2, Archive, ArchiveRestore, X, Bell, BookOpen, ChevronDown } from 'lucide-react';
-import EmojiPicker, { Theme } from 'emoji-picker-react';
+import { ArrowLeft, Plus, Edit, Trash2, Archive, ArchiveRestore, Bell, BookOpen } from 'lucide-react';
 import type { Activity, DeviceInfo, SyncStatus, UserRole } from '../types';
-import { cn, getLocalDateKey } from '../utils';
-import { predefinedColors } from '../constants';
+import { cn } from '../utils';
 import { ConfirmationDialog } from './ConfirmationDialog';
 import { AccountSection } from './AccountSection';
-import { useTheme } from '../hooks/useTheme';
+import { ActivityFormModal } from './ActivityFormModal';
+import { SettingsInstallSection } from './SettingsInstallSection';
+import type { usePWAInstall } from '../hooks/usePWAInstall';
+import {
+  getNotificationCapabilities,
+  requestSystemNotificationPermission,
+  sendTestNotification,
+} from '../services/notificationService';
 
 interface SettingsViewProps {
   activities: Activity[];
@@ -30,361 +35,10 @@ interface SettingsViewProps {
   canBootstrapSuperAdmin?: boolean;
   onOpenAdminConsole?: () => void;
   onBootstrapSuperAdmin?: () => Promise<void>;
+  pwaInstall?: ReturnType<typeof usePWAInstall>;
+  onOpenInstallGuide?: () => void;
 }
 
-const createEmptyActivity = (): Omit<Activity, 'id'> => ({
-  name: '',
-  icon: '💡',
-  color: predefinedColors[0],
-  slots: [],
-  days: [1, 2, 3, 4, 5],
-  isRecurring: true,
-  isArchived: false,
-  reminderMinutes: undefined,
-  specificDate: getLocalDateKey(),
-});
-
-const reminderOptions = [
-  { value: 'none', label: 'Aucun' },
-  { value: '5', label: '5 minutes avant' },
-  { value: '10', label: '10 minutes avant' },
-  { value: '15', label: '15 minutes avant' },
-  { value: '30', label: '30 minutes avant' },
-  { value: '60', label: '1 heure avant' },
-];
-
-const dayLabels = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
-
-function ActivityForm({
-  activity,
-  onSave,
-  onCancel,
-}: {
-  activity: Activity | null;
-  onSave: (activity: Activity) => void;
-  onCancel: () => void;
-}) {
-  const [formData, setFormData] = useState<Omit<Activity, 'id'>>(() => {
-    const empty = createEmptyActivity();
-    if (activity) {
-      return {
-        ...empty,
-        ...activity,
-        isRecurring: activity.isRecurring ?? true,
-        specificDate: activity.specificDate || getLocalDateKey(),
-      };
-    }
-    return empty;
-  });
-
-  const { theme } = useTheme();
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const emojiPickerRef = useRef<HTMLDivElement>(null);
-  const colorInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (emojiPickerRef.current && !emojiPickerRef.current.contains(event.target as Node)) {
-        setShowEmojiPicker(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, []);
-
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: name === 'reminderMinutes' ? (value === 'none' ? undefined : Number(value)) : value,
-    }));
-  };
-
-  const toggleSlot = (hour: number) => {
-    setFormData((prev) => ({
-      ...prev,
-      slots: prev.slots.includes(hour)
-        ? prev.slots.filter((s) => s !== hour)
-        : [...prev.slots, hour].sort((a, b) => a - b),
-    }));
-  };
-
-  const toggleDay = (day: number) => {
-    setFormData((prev) => ({
-      ...prev,
-      days: prev.days.includes(day)
-        ? prev.days.filter((d) => d !== day)
-        : [...prev.days, day].sort(),
-    }));
-  };
-
-  const selectDayPreset = (preset: 'week' | 'weekend') => {
-    if (preset === 'week') {
-      setFormData((prev) => ({ ...prev, days: [1, 2, 3, 4, 5] }));
-    } else {
-      setFormData((prev) => ({ ...prev, days: [0, 6] }));
-    }
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formData.name.trim()) return;
-
-    const activityToSave: Activity = {
-      ...formData,
-      id: activity ? activity.id : `user-${Date.now()}`,
-      clientUpdatedAt: Date.now(),
-    };
-    onSave(activityToSave);
-  };
-
-  const isRecurring = formData.isRecurring ?? true;
-  const isCustomColor = !predefinedColors.includes(formData.color);
-
-  return (
-    <motion.div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-    >
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onCancel}></div>
-      <motion.div
-        className="relative z-10 w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 rounded-2xl bg-card border shadow-xl"
-        initial={{ scale: 0.9, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.9, opacity: 0 }}
-        transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-      >
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="flex justify-between items-center">
-            <h3 className="text-xl font-bold">{activity ? 'Modifier' : 'Nouvelle'} activité</h3>
-            <button type="button" onClick={onCancel} className="p-1 rounded-full hover:bg-muted">
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          <div>
-            <label htmlFor="name" className="text-sm font-medium">Nom de l'activité</label>
-            <input
-              id="name"
-              name="name"
-              type="text"
-              maxLength={100}
-              value={formData.name}
-              onChange={handleInputChange}
-              placeholder="Ex: Sport, Lecture..."
-              className="mt-1 w-full h-11 px-3 border rounded-lg bg-background"
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Icône (emoji)</label>
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setShowEmojiPicker((p) => !p)}
-                  className="w-full h-11 px-3 border rounded-lg bg-background flex items-center text-left"
-                  aria-haspopup="dialog"
-                >
-                  <span className="text-2xl">{formData.icon}</span>
-                </button>
-                {showEmojiPicker && (
-                  <div className="absolute z-20 mt-2" ref={emojiPickerRef}>
-                    <EmojiPicker
-                      onEmojiClick={(emojiObject) => {
-                        setFormData((prev) => ({ ...prev, icon: emojiObject.emoji }));
-                        setShowEmojiPicker(false);
-                      }}
-                      theme={theme === 'dark' ? Theme.DARK : Theme.LIGHT}
-                      searchPlaceholder="Rechercher..."
-                      width="100%"
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
-            <div>
-              <label className="text-sm font-medium">Couleur</label>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                {predefinedColors.map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    onClick={() => setFormData((prev) => ({ ...prev, color }))}
-                    className={cn(
-                      'w-8 h-8 rounded-full border-2 transition-transform',
-                      !isCustomColor && formData.color === color ? 'border-primary scale-110' : 'border-transparent'
-                    )}
-                    style={{ backgroundColor: color }}
-                    aria-label={`Select color ${color}`}
-                  ></button>
-                ))}
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => colorInputRef.current?.click()}
-                    className={cn(
-                      'w-8 h-8 rounded-full border-2 flex items-center justify-center transition-transform',
-                      isCustomColor ? 'border-primary scale-110' : 'border-border hover:border-muted-foreground'
-                    )}
-                    style={{ backgroundColor: isCustomColor ? formData.color : 'transparent' }}
-                    aria-label="Choose custom color"
-                  >
-                    {!isCustomColor && <Plus className="w-4 h-4 text-muted-foreground" />}
-                  </button>
-                  <input
-                    ref={colorInputRef}
-                    type="color"
-                    value={formData.color}
-                    onChange={(e) => setFormData((prev) => ({ ...prev, color: e.target.value }))}
-                    className="absolute invisible"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label className="text-sm font-medium">Répétition</label>
-            <div className="mt-2 grid grid-cols-2 gap-2 p-1 rounded-lg bg-muted">
-              <button
-                type="button"
-                onClick={() => setFormData((p) => ({ ...p, isRecurring: true }))}
-                className={cn('px-3 py-2 text-sm font-semibold rounded-md', isRecurring && 'bg-background shadow-sm')}
-              >
-                Hebdomadaire
-              </button>
-              <button
-                type="button"
-                onClick={() => setFormData((p) => ({ ...p, isRecurring: false }))}
-                className={cn('px-3 py-2 text-sm font-semibold rounded-md', !isRecurring && 'bg-background shadow-sm')}
-              >
-                Date unique
-              </button>
-            </div>
-          </div>
-
-          <AnimatePresence mode="wait">
-            {isRecurring ? (
-              <motion.div
-                key="weekly"
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                className="space-y-4 overflow-hidden"
-              >
-                <label className="text-sm font-medium">Jours de la semaine</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => selectDayPreset('week')}
-                    className="h-10 text-sm font-semibold rounded-lg bg-muted hover:bg-muted/80"
-                  >
-                    Semaine
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => selectDayPreset('weekend')}
-                    className="h-10 text-sm font-semibold rounded-lg bg-muted hover:bg-muted/80"
-                  >
-                    Weekend
-                  </button>
-                </div>
-                <div className="grid grid-cols-7 gap-2">
-                  {dayLabels.map((label, index) => (
-                    <button
-                      key={index}
-                      type="button"
-                      onClick={() => toggleDay(index)}
-                      className={cn(
-                        'h-10 font-bold rounded-lg transition-colors',
-                        formData.days.includes(index) ? 'bg-primary text-primary-foreground' : 'bg-muted hover:bg-muted/80'
-                      )}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="single"
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                className="space-y-2 overflow-hidden"
-              >
-                <label htmlFor="specificDate" className="text-sm font-medium">Date</label>
-                <input
-                  id="specificDate"
-                  name="specificDate"
-                  type="date"
-                  value={formData.specificDate}
-                  onChange={handleInputChange}
-                  className="w-full h-11 px-3 border rounded-lg bg-background"
-                  required
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          <div>
-            <label className="text-sm font-medium">Créneaux horaires (0-23h)</label>
-            <div className="mt-2 grid grid-cols-6 sm:grid-cols-12 gap-2">
-              {Array.from({ length: 24 }, (_, i) => i).map((hour) => (
-                <button
-                  key={hour}
-                  type="button"
-                  onClick={() => toggleSlot(hour)}
-                  className={cn(
-                    'h-10 text-sm font-bold rounded-lg transition-colors',
-                    formData.slots.includes(hour) ? 'bg-primary text-primary-foreground' : 'bg-muted hover:bg-muted/80'
-                  )}
-                >
-                  {hour}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="reminderMinutes" className="text-sm font-medium">Rappel</label>
-            <div className="relative mt-1">
-              <select
-                id="reminderMinutes"
-                name="reminderMinutes"
-                value={formData.reminderMinutes ?? 'none'}
-                onChange={handleInputChange}
-                className="w-full h-11 pl-3 pr-8 appearance-none border rounded-lg bg-background"
-              >
-                {reminderOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground" />
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-3 pt-4">
-            <button type="button" onClick={onCancel} className="h-11 px-6 font-semibold rounded-lg border hover:bg-muted">
-              Annuler
-            </button>
-            <button type="submit" className="h-11 px-6 font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90">
-              Sauvegarder
-            </button>
-          </div>
-        </form>
-      </motion.div>
-    </motion.div>
-  );
-}
 
 export function SettingsView({
   activities,
@@ -407,36 +61,67 @@ export function SettingsView({
   canBootstrapSuperAdmin,
   onOpenAdminConsole,
   onBootstrapSuperAdmin,
+  pwaInstall,
+  onOpenInstallGuide,
 }: SettingsViewProps) {
   const [editingActivity, setEditingActivity] = useState<Activity | null>(null);
   const [activityToDelete, setActivityToDelete] = useState<Activity | null>(null);
   const [view, setView] = useState<'active' | 'archived'>('active');
   const [showForm, setShowForm] = useState(activities.length === 0);
-  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | PermissionState>('default');
+  const [notifCapabilities, setNotifCapabilities] = useState(() => getNotificationCapabilities());
+  const [testNotifFeedback, setTestNotifFeedback] = useState<string | null>(null);
+
+  const refreshNotifCapabilities = useCallback(() => {
+    setNotifCapabilities(getNotificationCapabilities());
+  }, []);
 
   useEffect(() => {
+    refreshNotifCapabilities();
+
+    let permissionStatus: PermissionStatus | null = null;
     if ('permissions' in navigator) {
       navigator.permissions
         .query({ name: 'notifications' })
-        .then((permissionStatus) => {
-          setNotificationPermission(permissionStatus.state);
-          permissionStatus.onchange = () => {
-            setNotificationPermission(permissionStatus.state);
+        .then((status) => {
+          permissionStatus = status;
+          refreshNotifCapabilities();
+          status.onchange = () => {
+            refreshNotifCapabilities();
           };
         })
         .catch(() => {
-          if ('Notification' in window) setNotificationPermission(Notification.permission);
+          refreshNotifCapabilities();
         });
-    } else if ('Notification' in window) {
-      setNotificationPermission(Notification.permission);
     }
-  }, []);
 
-  const requestNotificationPermission = () => {
-    if (!('Notification' in window)) return;
-    Notification.requestPermission().then((permission) => {
-      setNotificationPermission(permission);
-    });
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshNotifCapabilities();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (permissionStatus) {
+        permissionStatus.onchange = null;
+      }
+    };
+  }, [refreshNotifCapabilities]);
+
+  const requestNotificationPermission = async () => {
+    await requestSystemNotificationPermission();
+    refreshNotifCapabilities();
+  };
+
+  const handleTestNotification = async () => {
+    setTestNotifFeedback(null);
+    const sent = await sendTestNotification();
+    setTestNotifFeedback(
+      sent
+        ? 'Notification de test envoyée sur cet appareil.'
+        : 'Impossible d’afficher la notification sur cet appareil.'
+    );
   };
 
   const handleSaveActivity = async (activityToSave: Activity) => {
@@ -478,12 +163,14 @@ export function SettingsView({
 
       <AnimatePresence>
         {showForm && (
-          <ActivityForm
+          <ActivityFormModal
             activity={editingActivity}
+            existingActivities={activities}
             onSave={handleSaveActivity}
             onCancel={() => {
               setShowForm(false);
               setEditingActivity(null);
+              refreshNotifCapabilities();
             }}
           />
         )}
@@ -493,9 +180,9 @@ export function SettingsView({
         <div className="flex justify-between items-center">
           <div className="flex items-center gap-2">
             <h3 className="text-lg font-semibold">Gérer les activités</h3>
-            {notificationPermission === 'granted' && (
-              <span title="Les notifications sont activées">
-                <Bell className="w-4 h-4 text-green-500" />
+            {notifCapabilities.permission === 'granted' && (
+              <span title="Les notifications sont autorisées">
+                <Bell className="w-4 h-4 text-emerald-500" />
               </span>
             )}
           </div>
@@ -612,20 +299,72 @@ export function SettingsView({
         onBootstrapSuperAdmin={onBootstrapSuperAdmin}
       />
 
+      {pwaInstall && onOpenInstallGuide && (
+        <SettingsInstallSection
+          isInstalled={pwaInstall.isInstalled}
+          canDirectInstall={pwaInstall.canDirectInstall}
+          isManualPlatform={pwaInstall.isManualPlatform}
+          platform={pwaInstall.platform}
+          browser={pwaInstall.browser}
+          platformLabel={pwaInstall.platformLabel}
+          browserLabel={pwaInstall.browserLabel}
+          installMethodLabel={pwaInstall.installMethodLabel}
+          onTriggerNativeInstall={pwaInstall.triggerNativeInstall}
+          onOpenGuide={onOpenInstallGuide}
+        />
+      )}
+
       <div className="p-6 rounded-xl border bg-card">
         <h3 className="text-lg font-semibold mb-4">Préférences</h3>
         <div className="space-y-4">
-          <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
-            <div className="flex items-center gap-3">
-              <Bell className="w-5 h-5 text-muted-foreground" />
-              <span className="font-medium">Notifications de rappel</span>
+          <div className="p-4 rounded-xl bg-muted/50 border space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <Bell className="w-5 h-5 text-muted-foreground flex-shrink-0" />
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-medium">Notifications de rappel</span>
+                    <span
+                      className={cn(
+                        'text-xs font-semibold',
+                        notifCapabilities.permission === 'granted'
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : notifCapabilities.permission === 'denied'
+                          ? 'text-destructive'
+                          : 'text-amber-600 dark:text-amber-400'
+                      )}
+                    >
+                      · {notifCapabilities.statusLabel}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {notifCapabilities.supported && notifCapabilities.permission === 'default' && (
+                  <button
+                    type="button"
+                    onClick={() => void requestNotificationPermission()}
+                    className="min-h-[36px] px-3.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors"
+                  >
+                    Activer
+                  </button>
+                )}
+                {notifCapabilities.permission === 'granted' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleTestNotification()}
+                    className="min-h-[36px] px-3.5 rounded-lg border bg-background text-xs font-semibold hover:bg-muted transition-colors"
+                  >
+                    Tester
+                  </button>
+                )}
+              </div>
             </div>
-            {notificationPermission === 'granted' && <span className="text-sm text-green-600 font-medium">Activées</span>}
-            {notificationPermission === 'denied' && <span className="text-sm text-destructive font-medium">Bloquées</span>}
-            {(notificationPermission === 'default' || notificationPermission === 'prompt') && (
-              <button onClick={requestNotificationPermission} className="text-sm font-semibold text-primary hover:underline">
-                Activer
-              </button>
+            <p className="text-xs text-muted-foreground leading-relaxed pl-8">
+              {notifCapabilities.detailMessage}
+            </p>
+            {testNotifFeedback && (
+              <p className="text-xs font-medium text-primary pl-8">{testNotifFeedback}</p>
             )}
           </div>
           <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">

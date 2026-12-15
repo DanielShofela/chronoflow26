@@ -2,14 +2,32 @@
 <html lang="fr" class="light">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>ChronoFlow</title>
-    <meta name="description" content="Un suivi d'activités quotidiennes avec une horloge 24h interactive pour organiser et suivre votre temps." />
+    <meta name="description" content="Application de gestion et de planification du temps autour d’une horloge interactive de 24 heures." />
     <meta property="og:title" content="ChronoFlow" />
-    <meta property="og:description" content="Un suivi d'activités quotidiennes avec une horloge 24h interactive pour organiser et suivre votre temps." />
-    <link rel="icon" type="image/png" href="/icon-192x192.png" />
-    <meta name="theme-color" content="#24C6DC" />
-    <link rel="apple-touch-icon" href="/icon-192x192.png" />
+    <meta property="og:description" content="Application de gestion et de planification du temps autour d’une horloge interactive de 24 heures." />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192x192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#031B50" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="ChronoFlow" />
+    <script>
+      (function () {
+        try {
+          var raw = window.localStorage.getItem('theme');
+          var theme = raw ? JSON.parse(raw) : 'light';
+          if (theme !== 'dark' && theme !== 'light') theme = 'light';
+          document.documentElement.classList.remove('light', 'dark');
+          document.documentElement.classList.add(theme);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#031B50' : '#FFFFFF');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

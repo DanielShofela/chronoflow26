@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Mail, Lock, User, LogIn, UserPlus, KeyRound, CheckCircle, AlertCircle } from 'lucide-react';
 import { useAuth, formatAuthError } from '../contexts/AuthContext';
 import { cn } from '../utils';
+import { BrandLogo } from './BrandLogo';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -116,8 +117,9 @@ export function AuthModal({
             </button>
 
             <div className="mb-6">
-              <h2 id="auth-modal-title" className="text-2xl font-bold">
-                {mode === 'login' && 'Connexion à ChronoFlow'}
+              <BrandLogo size="md" className="mb-3" />
+              <h2 id="auth-modal-title" className="text-xl font-bold">
+                {mode === 'login' && 'Connexion à votre espace'}
                 {mode === 'signup' && 'Créer un compte'}
                 {mode === 'reset' && 'Mot de passe oublié'}
               </h2>

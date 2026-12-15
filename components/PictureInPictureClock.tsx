@@ -22,9 +22,9 @@ const drawClock = (
   const innerRadius = size * 0.25;
 
   const isDark = theme === 'dark';
-  const bgColor = isDark ? '#18181b' : '#ffffff';
-  const fgColor = isDark ? '#f4f4f5' : '#18181b';
-  const mutedColor = isDark ? '#3f3f46' : '#e4e4e7';
+  const bgColor = isDark ? '#031B50' : '#ffffff';
+  const fgColor = isDark ? '#ffffff' : '#031B50';
+  const mutedColor = isDark ? '#0D306F' : '#e2e8f0';
 
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, size, size);

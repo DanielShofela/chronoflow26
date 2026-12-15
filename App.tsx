@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { format, addDays, getDayOfYear, isBefore, getDay } from 'date-fns';
 import { fr } from 'date-fns/locale/fr';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -32,6 +32,13 @@ import {
   hasLegacyLocalData,
 } from './services/migrationService';
 import { getLocalDateKey, isActivityScheduledOnDate } from './utils';
+import {
+  buildReminderKey,
+  hasReminderBeenSent,
+  markReminderSent,
+  sendActivityReminderNotification,
+} from './services/notificationService';
+import { registerSW } from 'virtual:pwa-register';
 import { Clock24h } from './components/Clock24h';
 import { ActivityList } from './components/ActivityList';
 import { SettingsView } from './components/SettingsView';
@@ -43,11 +50,14 @@ import { PictureInPictureClock } from './components/PictureInPictureClock';
 import { UpdateToast } from './components/UpdateToast';
 import { ConnectionStatusToast } from './components/ConnectionStatusToast';
 import { InstallPrompt } from './components/InstallPrompt';
+import { InstallGuideModal } from './components/InstallGuideModal';
 import { OnboardingGuide } from './components/OnboardingGuide';
 import { BottomNavBar } from './components/BottomNavBar';
 import { AuthModal } from './components/AuthModal';
 import { MigrationModal } from './components/MigrationModal';
 import { AdminConsole } from './components/admin/AdminConsole';
+import { BrandLogo, BrandAppIcon } from './components/BrandLogo';
+import { usePWAInstall } from './hooks/usePWAInstall';
 
 export default function App() {
   const { user, isCloudReady, signOut } = useAuth();
@@ -86,10 +96,10 @@ export default function App() {
   const [isPipEnabled, setPipEnabled] = useState(false);
   const [isPipSupported, setIsPipSupported] = useState(false);
   const [showUpdateToast, setShowUpdateToast] = useState(false);
-  const [installPromptEvent, setInstallPromptEvent] = useState<any>(null);
-  const [isStandalone, setIsStandalone] = useState(false);
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
   const [connectionStatusToast, setConnectionStatusToast] = useState<'online' | 'offline' | null>(null);
   const [onboardingSessionHidden, setOnboardingSessionHidden] = useState(false);
+  const pwaInstall = usePWAInstall();
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
@@ -98,8 +108,7 @@ export default function App() {
   const [bootstrapLoading, setBootstrapLoading] = useState(false);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
 
-  const [sentReminders, setSentReminders] = useState(new Set<string>());
-  const [todayString, setTodayString] = useState(() => getLocalDateKey());
+  const inFlightRemindersRef = useRef<Set<string>>(new Set());
 
   const startOfToday = () => {
     const today = new Date();
@@ -220,29 +229,38 @@ export default function App() {
       if ('pictureInPictureEnabled' in document && document.pictureInPictureEnabled) {
         setIsPipSupported(true);
       }
-      setIsStandalone(window.matchMedia('(display-mode: standalone)').matches);
     }
 
-    const handleSWUpdate = () => {
-      if (sessionStorage.getItem('swUpdate')) {
+    let swRegistration: ServiceWorkerRegistration | undefined;
+    let hadController = Boolean(navigator.serviceWorker?.controller);
+
+    try {
+      registerSW({
+        immediate: true,
+        onRegisteredSW(_swUrl, registration) {
+          swRegistration = registration;
+        },
+      });
+    } catch {
+      // Ignore registration error in unsupported contexts
+    }
+
+    const handleControllerChange = () => {
+      if (hadController) {
         setShowUpdateToast(true);
-        sessionStorage.removeItem('swUpdate');
         setTimeout(() => setShowUpdateToast(false), 5000);
       }
+      hadController = true;
     };
-    handleSWUpdate();
-    window.addEventListener('load', handleSWUpdate);
 
-    const handleBeforeInstallPrompt = (e: Event) => {
-      e.preventDefault();
-      setInstallPromptEvent(e);
+    const handleVisibilityUpdateCheck = () => {
+      if (document.visibilityState === 'visible' && swRegistration) {
+        void swRegistration.update();
+      }
     };
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
 
-    const handleAppInstalled = () => {
-      setInstallPromptEvent(null);
-    };
-    window.addEventListener('appinstalled', handleAppInstalled);
+    navigator.serviceWorker?.addEventListener?.('controllerchange', handleControllerChange);
+    document.addEventListener('visibilitychange', handleVisibilityUpdateCheck);
 
     const handleOffline = () => setConnectionStatusToast('offline');
     const handleOnline = () => setConnectionStatusToast('online');
@@ -250,9 +268,8 @@ export default function App() {
     window.addEventListener('online', handleOnline);
 
     return () => {
-      window.removeEventListener('load', handleSWUpdate);
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-      window.removeEventListener('appinstalled', handleAppInstalled);
+      navigator.serviceWorker?.removeEventListener?.('controllerchange', handleControllerChange);
+      document.removeEventListener('visibilitychange', handleVisibilityUpdateCheck);
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('online', handleOnline);
     };
@@ -274,69 +291,74 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
+  // Native system & PWA reminders check (supports today and midnight-crossing slots)
   useEffect(() => {
-    const timer = setInterval(() => {
-      const newTodayString = getLocalDateKey();
-      if (newTodayString !== todayString) {
-        setTodayString(newTodayString);
-        setSentReminders(new Set());
-      }
-    }, 60000);
-    return () => clearInterval(timer);
-  }, [todayString]);
-
-  // Reminders check (supports today and midnight-crossing reminders for tomorrow 00h)
-  useEffect(() => {
-    if (
-      typeof window === 'undefined' ||
-      !('Notification' in window) ||
-      Notification.permission !== 'granted'
-    ) {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
       return;
     }
 
     const checkReminders = () => {
+      if (Notification.permission !== 'granted') return;
+
       const now = new Date();
+      const nowMs = now.getTime();
       const candidateDays = [now, addDays(now, 1)];
 
       candidateDays.forEach((targetDay) => {
         const targetDateKey = getLocalDateKey(targetDay);
         const dayActivities = activities.filter(
-          (a) => a.reminderMinutes && a.reminderMinutes > 0 && isActivityScheduledOnDate(a, targetDay)
+          (a) =>
+            !a.isArchived &&
+            a.reminderMinutes &&
+            a.reminderMinutes > 0 &&
+            isActivityScheduledOnDate(a, targetDay)
         );
 
         dayActivities.forEach((activity) => {
+          const reminderMins = activity.reminderMinutes as number;
           activity.slots.forEach((hour) => {
             if (completedSlotsSet.has(`${targetDateKey}-${hour}`)) return;
 
-            const reminderKey = `${targetDateKey}-${activity.id}-${hour}`;
-            if (sentReminders.has(reminderKey)) return;
+            const reminderKey = buildReminderKey(targetDateKey, activity.id, hour, reminderMins);
+            if (inFlightRemindersRef.current.has(reminderKey) || hasReminderBeenSent(reminderKey)) {
+              return;
+            }
 
             const slotTime = new Date(targetDay);
             slotTime.setHours(hour, 0, 0, 0);
-            const reminderTime = new Date(
-              slotTime.getTime() - (activity.reminderMinutes as number) * 60000
-            );
+            const reminderTimeMs = slotTime.getTime() - reminderMins * 60000;
 
-            const diffMs = now.getTime() - reminderTime.getTime();
-            // Trigger within a 90s window so sleeping tabs don't miss the exact minute
-            if (diffMs >= 0 && diffMs < 90000) {
-              // eslint-disable-next-line no-new
-              new Notification('ChronoFlow Rappel', {
-                body: `L'activité "${activity.name}" commence dans ${activity.reminderMinutes} minutes.`,
-                icon: '/icon-192x192.png',
-                tag: reminderKey,
-              });
-              setSentReminders((prev) => new Set(prev).add(reminderKey));
+            if (nowMs >= reminderTimeMs && nowMs < slotTime.getTime() + 60000) {
+              inFlightRemindersRef.current.add(reminderKey);
+              void sendActivityReminderNotification(activity, hour)
+                .then((delivered) => {
+                  if (delivered) {
+                    markReminderSent(reminderKey);
+                  }
+                })
+                .finally(() => {
+                  inFlightRemindersRef.current.delete(reminderKey);
+                });
             }
           });
         });
       });
     };
 
-    const intervalId = setInterval(checkReminders, 30000);
-    return () => clearInterval(intervalId);
-  }, [activities, sentReminders, completedSlotsSet]);
+    checkReminders();
+    const intervalId = setInterval(checkReminders, 15000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        checkReminders();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [activities, completedSlotsSet]);
 
   const handleSlotToggle = (hour: number) => {
     if (isPastDate) return;
@@ -345,15 +367,6 @@ export default function App() {
 
   const handlePreviousDay = () => setSelectedDate(addDays(selectedDate, -1));
   const handleNextDay = () => setSelectedDate(addDays(selectedDate, 1));
-
-  const handleInstallClick = async () => {
-    if (!installPromptEvent) return;
-    installPromptEvent.prompt();
-    const { outcome } = await installPromptEvent.userChoice;
-    if (outcome === 'accepted') {
-      setInstallPromptEvent(null);
-    }
-  };
 
   const todayStats = useMemo(() => {
     const dateKey = getLocalDateKey(selectedDate);
@@ -424,6 +437,9 @@ export default function App() {
     return (
       <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4">
         <div className="max-w-md w-full p-8 rounded-2xl bg-card border shadow-lg text-center space-y-5">
+          <div className="flex justify-center">
+            <BrandLogo size="md" />
+          </div>
           <div className="w-14 h-14 rounded-full bg-destructive/15 text-destructive flex items-center justify-center mx-auto">
             <Ban className="w-7 h-7" />
           </div>
@@ -450,6 +466,9 @@ export default function App() {
     return (
       <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4">
         <div className="max-w-md w-full p-8 rounded-2xl bg-card border shadow-lg text-center space-y-5">
+          <div className="flex justify-center">
+            <BrandLogo size="md" />
+          </div>
           <div className="w-14 h-14 rounded-full bg-amber-500/15 text-amber-500 flex items-center justify-center mx-auto">
             <Wrench className="w-7 h-7" />
           </div>
@@ -502,13 +521,14 @@ export default function App() {
             animate: { opacity: 1, y: 0 },
           }}
         >
-          <h1 className="text-2xl font-bold mb-4 sm:mb-0">
+          <h1 className="mb-3 sm:mb-0 flex items-center">
             <button
+              type="button"
               onClick={() => setCurrentView('main')}
-              className="transition-colors hover:text-primary focus:outline-none"
-              aria-label="Retour à l'accueil"
+              className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-opacity hover:opacity-90"
+              aria-label="ChronoFlow — Retour à l'accueil"
             >
-              ChronoFlow
+              <BrandLogo size="md" />
             </button>
           </h1>
           <div className="flex items-center gap-2 md:gap-4 flex-wrap justify-center">
@@ -785,6 +805,8 @@ export default function App() {
                 canBootstrapSuperAdmin={canBootstrapSuperAdmin}
                 onOpenAdminConsole={() => setCurrentView('admin')}
                 onBootstrapSuperAdmin={handleBootstrapSuperAdmin}
+                pwaInstall={pwaInstall}
+                onOpenInstallGuide={() => setInstallGuideOpen(true)}
               />
             )}
 
@@ -844,8 +866,52 @@ export default function App() {
         {showUpdateToast && <UpdateToast onClose={() => setShowUpdateToast(false)} />}
       </AnimatePresence>
       <AnimatePresence>
-        {!isStandalone && installPromptEvent && <InstallPrompt onInstall={handleInstallClick} />}
+        {pwaInstall.justInstalled && (
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16 }}
+            className="fixed bottom-24 md:bottom-5 right-4 z-[90] max-w-sm rounded-2xl bg-card border shadow-xl p-4 flex items-center gap-3"
+          >
+            <BrandAppIcon size="md" className="rounded-xl" />
+            <div className="text-xs flex-1">
+              <p className="font-semibold text-foreground text-sm">CHRONOFLOW installé</p>
+              <p className="text-muted-foreground">
+                L’application est prête depuis votre écran d’accueil ou votre menu d’applications.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={pwaInstall.dismissJustInstalled}
+              className="text-xs text-muted-foreground hover:text-foreground px-1.5 py-1"
+              aria-label="Fermer"
+            >
+              ✕
+            </button>
+          </motion.div>
+        )}
       </AnimatePresence>
+      <AnimatePresence>
+        {pwaInstall.shouldShowAutoPrompt &&
+          (!showOnboarding || onboardingSessionHidden) &&
+          !installGuideOpen && (
+            <InstallPrompt
+              canDirectInstall={pwaInstall.canDirectInstall}
+              platformLabel={pwaInstall.platformLabel}
+              onInstall={pwaInstall.triggerNativeInstall}
+              onOpenGuide={() => setInstallGuideOpen(true)}
+              onDismiss={pwaInstall.dismissPromptForLater}
+            />
+          )}
+      </AnimatePresence>
+      <InstallGuideModal
+        isOpen={installGuideOpen}
+        onClose={() => setInstallGuideOpen(false)}
+        detectedPlatform={pwaInstall.platform}
+        detectedBrowser={pwaInstall.browser}
+        canDirectInstall={pwaInstall.canDirectInstall}
+        onTriggerNativeInstall={pwaInstall.triggerNativeInstall}
+      />
       <AuthModal
         isOpen={authModalOpen}
         onClose={() => setAuthModalOpen(false)}

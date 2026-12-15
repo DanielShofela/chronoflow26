@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { X } from 'lucide-react';
+import { BrandAppIcon } from './BrandLogo';
 
 interface UpdateToastProps {
   onClose: () => void;
@@ -8,25 +9,27 @@ interface UpdateToastProps {
 
 export function UpdateToast({ onClose }: UpdateToastProps) {
   return (
-    <div className="fixed bottom-4 right-4 z-[200]">
+    <div className="fixed bottom-24 md:bottom-4 right-4 z-[200]">
       <motion.div
-        className="flex items-center justify-between gap-4 pl-3 pr-2 py-2 rounded-lg bg-stone-800 text-stone-200 shadow-lg"
-        {...{
-          initial: { opacity: 0, y: 20 },
-          animate: { opacity: 1, y: 0 },
-          exit: { opacity: 0, scale: 0.9 },
-        }}
+        className="flex items-center justify-between gap-4 pl-3 pr-2 py-2.5 rounded-xl bg-card text-foreground border shadow-xl"
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.92 }}
       >
         <div className="flex items-center gap-3">
-          <img src="/icon-192x192.png" alt="ChronoFlow icon" className="w-6 h-6 rounded-md" />
-          <span className="font-semibold text-sm">ChronoFlow</span>
+          <BrandAppIcon size="sm" />
+          <div className="leading-tight">
+            <p className="font-semibold text-sm">ChronoFlow mis à jour</p>
+            <p className="text-xs text-muted-foreground">Nouvelle version prête hors ligne</p>
+          </div>
         </div>
-        <button 
-          onClick={onClose} 
-          className="p-1 rounded-full hover:bg-stone-700 transition-colors flex-shrink-0" 
+        <button
+          type="button"
+          onClick={onClose}
+          className="p-1.5 rounded-full hover:bg-muted transition-colors flex-shrink-0"
           aria-label="Fermer"
         >
-          <X className="w-4 h-4" />
+          <X className="w-4 h-4 text-muted-foreground" />
         </button>
       </motion.div>
     </div>

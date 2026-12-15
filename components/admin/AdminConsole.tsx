@@ -26,6 +26,7 @@ import { AdminDashboardTab } from './AdminDashboardTab';
 import { AdminUsersTab } from './AdminUsersTab';
 import { AdminRolesTab } from './AdminRolesTab';
 import { AdminConfigTab } from './AdminConfigTab';
+import { BrandLogo } from '../BrandLogo';
 
 interface AdminConsoleProps {
   currentUserUid: string;
@@ -168,21 +169,19 @@ export function AdminConsole({
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <div>
-            <div className="flex items-center gap-2">
-              <Shield className="w-5 h-5 text-primary" />
-              <h2 className="text-xl font-bold">Console d’administration CHRONOFLOW</h2>
-              <span
-                className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
-                  isSuperAdmin
-                    ? 'bg-violet-500/15 text-violet-600 dark:text-violet-400'
-                    : 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
-                }`}
-              >
-                {role}
-              </span>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <BrandLogo size="sm" />
+              <span className="text-muted-foreground hidden sm:inline" aria-hidden="true">·</span>
+              <div className="flex items-center gap-2">
+                <Shield className="w-4 h-4 text-primary" />
+                <h2 className="text-lg font-bold">Console d’administration</h2>
+                <span className="text-xs font-semibold text-primary">
+                  {role}
+                </span>
+              </div>
             </div>
-            <p className="text-xs text-muted-foreground mt-0.5">
+            <p className="text-xs text-muted-foreground">
               Espace d’administration distinct — données personnelles des utilisateurs strictement isolées
             </p>
           </div>

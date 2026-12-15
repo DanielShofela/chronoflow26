@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, BarChart3, Palette, Clock } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
 
 interface OnboardingGuideProps {
   onClose: (dontShowAgain: boolean) => void;
@@ -48,10 +49,13 @@ export function OnboardingGuide({ onClose }: OnboardingGuideProps) {
           transition={{ type: 'spring', stiffness: 300, damping: 25 }}
         >
           <div className="text-center">
-            <h2 id="onboarding-title" className="text-2xl font-bold text-foreground">
-              Bienvenue sur ChronoFlow !
+            <div className="flex justify-center mb-3">
+              <BrandLogo size="lg" />
+            </div>
+            <h2 id="onboarding-title" className="text-xl font-bold text-foreground">
+              Bienvenue dans votre espace
             </h2>
-            <p className="mt-2 text-muted-foreground">
+            <p className="mt-1.5 text-sm text-muted-foreground">
               Votre nouvel outil pour maîtriser votre temps et atteindre vos objectifs.
             </p>
           </div>

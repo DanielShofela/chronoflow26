@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence, type Variants } from 'framer-motion';
 import { ArrowLeft, Plus, Minus, Send, CheckCircle, AlertTriangle, Star } from 'lucide-react';
 import { cn } from '../utils';
+import { BrandLogo } from './BrandLogo';
 
 interface FaqViewProps {
   onBack: () => void;
@@ -42,7 +43,7 @@ const faqData = [
   },
   {
     question: "Comment installer l'application sur mon appareil ?",
-    answer: "Si un bouton 'Installer' apparaît en bas à droite, cliquez dessus. Sinon, cherchez l'option 'Ajouter à l'écran d'accueil' dans le menu de votre navigateur. Cela permet une utilisation hors ligne et un accès rapide."
+    answer: "Rendez-vous dans Paramètres → Installer ChronoFlow pour lancer l'installation directe (Android, Windows, macOS, Linux) ou consulter le guide adapté à votre appareil (notamment Safari sur iPhone et iPad)."
   },
   {
     question: "Les données sont-elles sauvegardées si je ferme mon navigateur ?",
@@ -136,11 +137,14 @@ export function FaqView({ onBack }: FaqViewProps) {
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: -20 }}
     >
-      <div className="flex items-center gap-4">
-        <button onClick={onBack} className="p-2 rounded-lg hover:bg-muted transition-colors">
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        <h2 className="text-2xl font-bold">Aide et FAQ</h2>
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <button onClick={onBack} className="p-2 rounded-lg hover:bg-muted transition-colors" aria-label="Retour">
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <h2 className="text-2xl font-bold">Aide et FAQ</h2>
+        </div>
+        <BrandLogo size="sm" className="hidden sm:inline-flex" />
       </div>
 
       <motion.div
