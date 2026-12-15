@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
 import { PlusCircle, CheckCircle, Circle, Bell } from 'lucide-react';
 import type { Activity } from '../types';
-import { cn, isColorLight } from '../utils';
+import { cn, formatHourLabel, isColorLight } from '../utils';
+import { useAppPreferences } from '../contexts/AppPreferencesContext';
 import { StreakFlame } from './StreakFlame';
 
 interface ActivityListProps {
@@ -27,6 +28,7 @@ export function ActivityList({
   streaks,
   totalActivitiesCount,
 }: ActivityListProps) {
+  const { timeFormat, density } = useAppPreferences();
   const dateKey = format(selectedDate, 'yyyy-MM-dd');
 
   const getSlotKey = (hour: number) => `${dateKey}-${hour}`;
@@ -68,7 +70,8 @@ export function ActivityList({
                   animate={{ opacity: 1, y: 0, transition: { delay: index * 0.05 } }}
                   exit={{ opacity: 0, x: -20 }}
                   className={cn(
-                    "p-4 rounded-xl border transition-all duration-300",
+                    "rounded-xl border transition-all duration-200",
+                    density === 'compact' ? 'p-3' : 'p-4',
                     completed ? 'bg-muted/50 border-dashed' : 'bg-card'
                   )}
                 >
@@ -103,13 +106,14 @@ export function ActivityList({
                   <div className="mt-3 flex flex-wrap gap-1">
                     {activity.slots.map(hour => {
                       const isCompleted = completedSlots.has(getSlotKey(hour));
+                      const label = formatHourLabel(hour, timeFormat);
                       return (
                         <button
                           key={hour}
                           onClick={() => onSlotToggle(hour)}
                           disabled={isPastDate}
                           className={cn(
-                            "h-10 w-10 text-xs font-bold rounded-md flex items-center justify-center transition-all",
+                            "min-h-[40px] min-w-[44px] px-2 text-xs font-bold tabular-nums rounded-md flex items-center justify-center transition-all whitespace-nowrap",
                             isCompleted
                               ? isColorLight(activity.color) ? 'text-black shadow-inner' : 'text-white shadow-inner'
                               : "bg-muted hover:bg-muted/80",
@@ -117,9 +121,9 @@ export function ActivityList({
                             isPastDate && isCompleted && "opacity-80"
                           )}
                           style={{ backgroundColor: isCompleted ? activity.color : undefined }}
-                          aria-label={`Marquer le créneau de ${hour}h comme ${isCompleted ? 'incomplet' : 'complet'}`}
+                          aria-label={`Marquer le créneau de ${label} comme ${isCompleted ? 'incomplet' : 'complet'}`}
                         >
-                          {hour}h
+                          {label}
                         </button>
                       );
                     })}

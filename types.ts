@@ -44,6 +44,35 @@ export interface DailyRecord {
   totalCompletedHours: number;
 }
 
+export type ThemeMode = 'light' | 'dark' | 'system';
+export type TimeFormat = '24h' | '12h';
+export type FirstDayOfWeek = 1 | 0; // 1 = Lundi, 0 = Dimanche
+export type TextScale = 'normal' | 'large';
+export type UiDensity = 'comfortable' | 'compact';
+
+export interface DeletedActivityEntry {
+  activity: Activity;
+  deletedAt: number;
+}
+
+export interface AppLocalPreferences {
+  timeFormat: TimeFormat;
+  firstDayOfWeek: FirstDayOfWeek;
+  timezone: string;
+  textScale: TextScale;
+  reducedMotion: boolean;
+  density: UiDensity;
+}
+
+export type AvatarMode = 'initials' | 'google' | 'custom_url';
+
+export interface LocalProfileExtras {
+  username: string;
+  avatarMode: AvatarMode;
+  customPhotoUrl: string;
+  avatarColor: string;
+}
+
 export interface UserPreferences {
   theme: 'light' | 'dark';
   showVerse: boolean;
@@ -68,7 +97,7 @@ export interface DeviceInfo {
 
 export type SyncStatus = 'guest' | 'syncing' | 'synced' | 'offline' | 'pending' | 'error';
 
-export type ViewType = 'main' | 'settings' | 'stats' | 'faq' | 'admin';
+export type ViewType = 'main' | 'activities' | 'stats' | 'settings' | 'account' | 'faq' | 'admin';
 
 export interface Verse {
   text: string;

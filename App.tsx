@@ -1,16 +1,12 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { format, addDays, getDayOfYear, isBefore, getDay } from 'date-fns';
+import { format, addDays, getDayOfYear, isBefore, getDay, isToday } from 'date-fns';
 import { fr } from 'date-fns/locale/fr';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Settings,
-  BarChart3,
   ChevronLeft,
   ChevronRight,
   Pin,
-  HelpCircle,
   Lock,
-  UserCheck,
   LogIn,
   Shield,
   Megaphone,
@@ -18,10 +14,12 @@ import {
   Ban,
   LogOut,
   Sparkles,
+  Calendar,
 } from 'lucide-react';
 import type { Activity, ViewType } from './types';
 import { verses } from './data/verses';
 import { useAuth } from './contexts/AuthContext';
+import { useAppPreferences } from './contexts/AppPreferencesContext';
 import { useChronoData } from './hooks/useChronoData';
 import { useAdminRole } from './hooks/useAdminRole';
 import { usePlatformConfig } from './hooks/usePlatformConfig';
@@ -31,7 +29,7 @@ import {
   downloadBackupJson,
   hasLegacyLocalData,
 } from './services/migrationService';
-import { getLocalDateKey, isActivityScheduledOnDate } from './utils';
+import { cn, getLocalDateKey, isActivityScheduledOnDate } from './utils';
 import {
   buildReminderKey,
   hasReminderBeenSent,
@@ -41,10 +39,11 @@ import {
 import { registerSW } from 'virtual:pwa-register';
 import { Clock24h } from './components/Clock24h';
 import { ActivityList } from './components/ActivityList';
+import { ActivitiesView } from './components/ActivitiesView';
 import { SettingsView } from './components/SettingsView';
+import { AccountView } from './components/AccountView';
 import { StatsView } from './components/StatsView';
 import { FaqView } from './components/FaqView';
-import { ThemeToggle } from './components/ThemeToggle';
 import { DailyVerse } from './components/DailyVerse';
 import { PictureInPictureClock } from './components/PictureInPictureClock';
 import { UpdateToast } from './components/UpdateToast';
@@ -57,10 +56,12 @@ import { AuthModal } from './components/AuthModal';
 import { MigrationModal } from './components/MigrationModal';
 import { AdminConsole } from './components/admin/AdminConsole';
 import { BrandLogo, BrandAppIcon } from './components/BrandLogo';
+import { UserAvatar } from './components/UserAvatar';
 import { usePWAInstall } from './hooks/usePWAInstall';
 
 export default function App() {
   const { user, isCloudReady, signOut } = useAuth();
+  const { profileExtras, setTimezone } = useAppPreferences();
   const {
     role,
     isAdmin,
@@ -72,21 +73,31 @@ export default function App() {
   const platformConfig = usePlatformConfig();
   const {
     activities,
+    deletedActivities,
     completedSlots,
     dailyPlans,
     showVerse,
     showOnboarding,
+    notificationsEnabled,
+    cloudTimezone,
     syncStatus,
     devices,
+    currentDeviceId,
     saveActivity,
     archiveActivity,
-    deleteActivity,
+    moveActivityToTrash,
+    restoreActivityFromTrash,
+    permanentlyDeleteFromTrash,
+    emptyTrash,
+    resetGuestLocalData,
     toggleSlot,
     ensurePastDaySnapshot,
     syncTodayPlanSnapshot,
     setShowVerse,
     setShowOnboarding,
+    setNotificationsEnabled,
     updateCloudProfileName,
+    updateCloudTimezone,
     syncThemePreference,
   } = useChronoData();
 
@@ -109,6 +120,14 @@ export default function App() {
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
 
   const inFlightRemindersRef = useRef<Set<string>>(new Set());
+  const lastCloudTzRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (cloudTimezone && cloudTimezone !== lastCloudTzRef.current) {
+      lastCloudTzRef.current = cloudTimezone;
+      setTimezone(cloudTimezone);
+    }
+  }, [cloudTimezone, setTimezone]);
 
   const startOfToday = () => {
     const today = new Date();
@@ -291,14 +310,14 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // Native system & PWA reminders check (supports today and midnight-crossing slots)
+  // Native system & PWA reminders check (honors user notificationsEnabled toggle)
   useEffect(() => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
       return;
     }
 
     const checkReminders = () => {
-      if (Notification.permission !== 'granted') return;
+      if (!notificationsEnabled || Notification.permission !== 'granted') return;
 
       const now = new Date();
       const nowMs = now.getTime();
@@ -358,7 +377,7 @@ export default function App() {
       clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [activities, completedSlotsSet]);
+  }, [activities, completedSlotsSet, notificationsEnabled]);
 
   const handleSlotToggle = (hour: number) => {
     if (isPastDate) return;
@@ -367,6 +386,7 @@ export default function App() {
 
   const handlePreviousDay = () => setSelectedDate(addDays(selectedDate, -1));
   const handleNextDay = () => setSelectedDate(addDays(selectedDate, 1));
+  const handleResetToday = () => setSelectedDate(new Date());
 
   const todayStats = useMemo(() => {
     const dateKey = getLocalDateKey(selectedDate);
@@ -508,150 +528,120 @@ export default function App() {
     );
   }
 
+  const desktopNavLinks: Array<{ view: ViewType; label: string }> = [
+    { view: 'main', label: 'Accueil' },
+    { view: 'activities', label: 'Activités' },
+    ...(platformConfig.features.statsEnabled ? [{ view: 'stats' as ViewType, label: 'Statistiques' }] : []),
+    { view: 'settings', label: 'Paramètres' },
+    ...(isAdmin ? [{ view: 'admin' as ViewType, label: 'Admin' }] : []),
+  ];
+
+  const userFirstName = user?.displayName?.trim().split(/\s+/)[0] || user?.email?.split('@')[0] || 'Compte';
+
   return (
     <div className="min-h-screen bg-background text-foreground transition-colors">
       {showOnboarding && !onboardingSessionHidden && (
         <OnboardingGuide onClose={handleOnboardingClose} />
       )}
-      <div className="container mx-auto p-4 max-w-7xl pb-24 md:pb-4">
-        <motion.header
-          className="flex flex-col sm:flex-row items-center justify-between mb-8 p-4 rounded-2xl bg-card border shadow-sm"
-          {...{
-            initial: { opacity: 0, y: -20 },
-            animate: { opacity: 1, y: 0 },
-          }}
-        >
-          <h1 className="mb-3 sm:mb-0 flex items-center">
-            <button
-              type="button"
-              onClick={() => setCurrentView('main')}
-              className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-opacity hover:opacity-90"
-              aria-label="ChronoFlow — Retour à l'accueil"
-            >
-              <BrandLogo size="md" />
-            </button>
-          </h1>
-          <div className="flex items-center gap-2 md:gap-4 flex-wrap justify-center">
-            <div className="flex items-center gap-2 bg-muted rounded-lg p-1">
-              <button
-                onClick={handlePreviousDay}
-                className="p-2 hover:bg-background rounded-md transition-colors"
-                aria-label="Jour précédent"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <span className="px-3 py-1 text-sm font-medium whitespace-nowrap">
-                {format(selectedDate, 'dd MMMM yyyy', { locale: fr })}
-              </span>
-              <button
-                onClick={handleNextDay}
-                className="p-2 hover:bg-background rounded-md transition-colors"
-                aria-label="Jour suivant"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
-            </div>
-            {/* Desktop Navigation */}
-            <div className="hidden md:flex items-center gap-2">
-              <button
-                onClick={() => setCurrentView('settings')}
-                className="p-2 hover:bg-muted rounded-md transition-colors"
-                aria-label="Activités et Paramètres"
-              >
-                <Settings className="w-5 h-5" />
-              </button>
-              {platformConfig.features.statsEnabled && (
-                <button
-                  onClick={() => setCurrentView('stats')}
-                  className="p-2 hover:bg-muted rounded-md transition-colors"
-                  aria-label="Statistiques"
-                >
-                  <BarChart3 className="w-5 h-5" />
-                </button>
-              )}
-              <button
-                onClick={() => setCurrentView('faq')}
-                className="p-2 hover:bg-muted rounded-md transition-colors"
-                aria-label="Aide"
-              >
-                <HelpCircle className="w-5 h-5" />
-              </button>
-              {isAdmin && (
-                <button
-                  onClick={() => setCurrentView('admin')}
-                  className={`p-2 rounded-md transition-colors ${
-                    currentView === 'admin'
-                      ? 'bg-violet-500/20 text-violet-600 dark:text-violet-400'
-                      : 'hover:bg-muted text-violet-600 dark:text-violet-400'
-                  }`}
-                  aria-label="Console d'administration"
-                  title="Console d’administration"
-                >
-                  <Shield className="w-5 h-5" />
-                </button>
-              )}
-              {isPipSupported && platformConfig.features.pipEnabled && (
-                <button
-                  onClick={() => setPipEnabled((p) => !p)}
-                  className={`p-2 rounded-md transition-colors ${
-                    isPipEnabled ? 'bg-primary/20 text-primary' : 'hover:bg-muted'
-                  }`}
-                  aria-label="Afficher/Cacher l'horloge flottante"
-                  title="Afficher/Cacher l'horloge flottante"
-                >
-                  <Pin className="w-5 h-5" />
-                </button>
-              )}
-              <button
-                onClick={() => (user ? setCurrentView('settings') : openAuth('login'))}
-                className="p-2 hover:bg-muted rounded-md transition-colors"
-                aria-label={user ? 'Mon compte' : 'Se connecter'}
-                title={user ? user.email || 'Mon compte' : 'Se connecter'}
-              >
-                {user ? <UserCheck className="w-5 h-5 text-primary" /> : <LogIn className="w-5 h-5" />}
-              </button>
-              <ThemeToggle onThemeChange={(t) => void syncThemePreference(t)} />
-            </div>
-            {/* Mobile quick actions */}
-            <div className="flex md:hidden items-center gap-2">
-              {isAdmin && (
-                <button
-                  onClick={() => setCurrentView('admin')}
-                  className={`p-2 rounded-md transition-colors ${
-                    currentView === 'admin'
-                      ? 'bg-violet-500/20 text-violet-600 dark:text-violet-400'
-                      : 'hover:bg-muted text-violet-600 dark:text-violet-400'
-                  }`}
-                  aria-label="Console d'administration"
-                  title="Console d’administration"
-                >
-                  <Shield className="w-5 h-5" />
-                </button>
-              )}
-              {isPipSupported && platformConfig.features.pipEnabled && (
-                <button
-                  onClick={() => setPipEnabled((p) => !p)}
-                  className={`p-2 rounded-md transition-colors ${
-                    isPipEnabled ? 'bg-primary/20 text-primary' : 'hover:bg-muted'
-                  }`}
-                  aria-label="Afficher/Cacher l'horloge flottante"
-                  title="Afficher/Cacher l'horloge flottante"
-                >
-                  <Pin className="w-5 h-5" />
-                </button>
-              )}
-              <button
-                onClick={() => (user ? setCurrentView('settings') : openAuth('login'))}
-                className="p-2 hover:bg-muted rounded-md transition-colors"
-                aria-label={user ? 'Mon compte' : 'Se connecter'}
-              >
-                {user ? <UserCheck className="w-5 h-5 text-primary" /> : <LogIn className="w-5 h-5" />}
-              </button>
-              <ThemeToggle onThemeChange={(t) => void syncThemePreference(t)} />
-            </div>
-          </div>
-        </motion.header>
 
+      {/* Clean Single-Row Top Header (Mobile compact sticky <= 56px, Desktop 3-zone) */}
+      <header className="sticky top-0 z-30 border-b bg-card/90 backdrop-blur-md">
+        <div className="container mx-auto max-w-7xl px-4 h-14 md:h-16 flex items-center justify-between gap-4 md:gap-8">
+          {/* Zone 1: Brand Mark */}
+          <button
+            type="button"
+            onClick={() => setCurrentView('main')}
+            className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-opacity hover:opacity-90 shrink-0"
+            aria-label="CHRONOFLOW — Retour à l'accueil"
+          >
+            <BrandLogo size="sm" className="md:hidden" />
+            <BrandLogo size="md" className="hidden md:inline-flex" />
+          </button>
+
+          {/* Zone 2: Desktop Primary Tabs */}
+          <nav aria-label="Navigation principale" className="hidden md:flex items-center gap-6">
+            {desktopNavLinks.map((link) => {
+              const active =
+                currentView === link.view || (link.view === 'settings' && currentView === 'faq');
+              return (
+                <button
+                  key={link.view}
+                  type="button"
+                  onClick={() => setCurrentView(link.view)}
+                  className={cn(
+                    'relative py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0',
+                    active
+                      ? 'text-nav-active font-semibold'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                  aria-current={active ? 'page' : undefined}
+                >
+                  {link.label}
+                  {active && (
+                    <span
+                      className="absolute left-0 right-0 -bottom-[1px] h-0.5 bg-nav-active rounded-full"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Zone 3: Account / Auth Primary Action */}
+          <div className="flex items-center gap-2 shrink-0">
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setCurrentView('admin')}
+                className={cn(
+                  'md:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-colors',
+                  currentView === 'admin'
+                    ? 'bg-primary/15 text-primary'
+                    : 'hover:bg-muted text-primary'
+                )}
+                aria-label="Console d'administration"
+              >
+                <Shield className="w-5 h-5" />
+              </button>
+            )}
+
+            {user ? (
+              <button
+                type="button"
+                onClick={() => setCurrentView('account')}
+                className={cn(
+                  'min-h-[44px] px-2.5 md:px-3.5 rounded-xl border text-sm font-medium inline-flex items-center gap-2.5 transition-colors whitespace-nowrap shrink-0',
+                  currentView === 'account'
+                    ? 'border-primary bg-primary/10 text-foreground'
+                    : 'bg-background hover:bg-muted text-foreground'
+                )}
+                aria-label="Mon compte"
+              >
+                <UserAvatar user={user} profileExtras={profileExtras} size="sm" />
+                <span className="hidden sm:inline max-w-[120px] truncate">{userFirstName}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setCurrentView('account')}
+                className={cn(
+                  'min-h-[44px] px-3.5 rounded-xl text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0',
+                  currentView === 'account'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-primary/10 text-primary hover:bg-primary/20'
+                )}
+                aria-label="Compte ou connexion"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>Compte</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <div className="container mx-auto px-4 pt-5 pb-24 md:pb-8 max-w-7xl">
         <main>
           {platformConfig.maintenanceMode && isAdmin && (
             <div className="mb-4 p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-300 text-sm flex flex-wrap items-center justify-between gap-2">
@@ -715,28 +705,83 @@ export default function App() {
               La synchronisation cloud est temporairement en pause par l’administrateur. Vos données restent disponibles localement.
             </div>
           )}
+
           <AnimatePresence mode="wait">
             {currentView === 'main' && (
               <motion.div
                 key="main"
-                {...{
-                  initial: { opacity: 0 },
-                  animate: { opacity: 1 },
-                  exit: { opacity: 0 },
-                }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16 }}
               >
+                {/* Contextual Date & Quick Tools Strip for the Clock */}
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+                  <div className="flex items-center gap-2">
+                    <div className="inline-flex items-center gap-1 bg-card border rounded-xl p-1">
+                      <button
+                        type="button"
+                        onClick={handlePreviousDay}
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center hover:bg-muted rounded-lg transition-colors"
+                        aria-label="Jour précédent"
+                      >
+                        <ChevronLeft className="w-5 h-5" />
+                      </button>
+                      <span className="px-3 text-sm font-semibold whitespace-nowrap tabular-nums">
+                        {format(selectedDate, 'dd MMMM yyyy', { locale: fr })}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleNextDay}
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center hover:bg-muted rounded-lg transition-colors"
+                        aria-label="Jour suivant"
+                      >
+                        <ChevronRight className="w-5 h-5" />
+                      </button>
+                    </div>
+                    {!isToday(selectedDate) && (
+                      <button
+                        type="button"
+                        onClick={handleResetToday}
+                        className="min-h-[40px] px-3 rounded-xl border bg-card hover:bg-muted text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <Calendar className="w-3.5 h-3.5 text-primary" />
+                        Aujourd’hui
+                      </button>
+                    )}
+                  </div>
+
+                  {isPipSupported && platformConfig.features.pipEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => setPipEnabled((p) => !p)}
+                      className={cn(
+                        'hidden md:inline-flex min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold items-center gap-2 transition-colors',
+                        isPipEnabled
+                          ? 'bg-primary text-primary-foreground border-primary'
+                          : 'bg-card hover:bg-muted text-foreground'
+                      )}
+                      aria-label="Afficher/Cacher l'horloge flottante"
+                    >
+                      <Pin className="w-3.5 h-3.5" />
+                      {isPipEnabled ? 'Masquer horloge flottante' : 'Horloge flottante'}
+                    </button>
+                  )}
+                </div>
+
                 {isPastDate && (
                   <motion.div
-                    className="flex items-center gap-3 p-3 mb-6 text-sm rounded-lg bg-muted text-muted-foreground border"
+                    className="flex items-center gap-3 p-3 mb-6 text-sm rounded-xl bg-muted text-muted-foreground border"
                     initial={{ opacity: 0, y: -10 }}
                     animate={{ opacity: 1, y: 0 }}
                   >
-                    <Lock className="w-4 h-4" />
+                    <Lock className="w-4 h-4 shrink-0" />
                     <span>Mode lecture seule : les jours passés ne peuvent pas être modifiés.</span>
                   </motion.div>
                 )}
+
                 <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
-                  <motion.div className="lg:col-span-3 flex flex-col items-center justify-center p-6 rounded-2xl border bg-card shadow-sm">
+                  <motion.div className="lg:col-span-3 flex flex-col items-center justify-center p-6 rounded-2xl border bg-card">
                     <h2 className="text-xl font-semibold mb-4 text-foreground">Horloge 24h</h2>
                     <Clock24h
                       activities={activitiesForSelectedDate}
@@ -753,66 +798,101 @@ export default function App() {
                       completedSlots={completedSlotsSet}
                       selectedDate={selectedDate}
                       onSlotToggle={handleSlotToggle}
-                      onGoToSettings={() => setCurrentView('settings')}
+                      onGoToSettings={() => setCurrentView('activities')}
                       isPastDate={isPastDate}
                       streaks={activityStreaks}
                       totalActivitiesCount={activities.length}
                     />
                   </div>
                 </div>
+
                 <motion.div
                   className="grid grid-cols-2 gap-4 mt-8"
-                  {...{
-                    initial: { opacity: 0, y: 20 },
-                    animate: { opacity: 1, y: 0 },
-                    transition: { duration: 0.5, delay: 0.2 },
-                  }}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.2 }}
                 >
                   <div className="p-4 rounded-xl border bg-card text-center">
                     <p className="text-sm text-muted-foreground">Temps prévu</p>
-                    <p className="text-2xl font-bold">{todayStats.totalPlanned}h</p>
+                    <p className="text-2xl font-bold tabular-nums">{todayStats.totalPlanned}h</p>
                   </div>
                   <div className="p-4 rounded-xl border bg-card text-center">
                     <p className="text-sm text-muted-foreground">Temps réalisé</p>
-                    <p className="text-2xl font-bold">{todayStats.totalCompleted}h</p>
+                    <p className="text-2xl font-bold tabular-nums">{todayStats.totalCompleted}h</p>
                   </div>
                 </motion.div>
+
                 {showVerse && platformConfig.features.dailyVerseEnabled && (
                   <DailyVerse verse={verseOfTheDay} />
                 )}
               </motion.div>
             )}
 
-            {currentView === 'settings' && (
-              <SettingsView
+            {currentView === 'activities' && (
+              <ActivitiesView
+                key="activities"
                 activities={activities}
+                deletedActivities={deletedActivities}
                 onSaveActivity={saveActivity}
                 onArchiveActivity={archiveActivity}
-                onDeleteActivity={deleteActivity}
+                onMoveToTrash={moveActivityToTrash}
+                onRestoreFromTrash={restoreActivityFromTrash}
+                onPermanentDeleteFromTrash={permanentlyDeleteFromTrash}
+                onEmptyTrash={emptyTrash}
                 onBack={() => setCurrentView('main')}
+              />
+            )}
+
+            {currentView === 'settings' && (
+              <SettingsView
+                key="settings"
+                onBack={() => setCurrentView('main')}
+                onNavigateToActivities={() => setCurrentView('activities')}
+                onNavigateToAccount={() => setCurrentView('account')}
                 showVerse={showVerse}
                 onShowVerseChange={setShowVerse}
                 dailyVerseEnabled={platformConfig.features.dailyVerseEnabled}
+                notificationsEnabled={notificationsEnabled}
+                onNotificationsEnabledChange={setNotificationsEnabled}
+                isPipSupported={isPipSupported}
+                isPipEnabled={isPipEnabled}
+                pipFeatureEnabled={platformConfig.features.pipEnabled}
+                onTogglePip={() => setPipEnabled((p) => !p)}
                 syncStatus={syncStatus}
-                devices={devices}
                 hasLocalLegacyData={legacyDataFlag}
-                onOpenAuth={openAuth}
+                deletedCount={deletedActivities.length}
                 onOpenMigration={() => setMigrationModalOpen(true)}
                 onExportBackup={handleExportBackup}
+                onEmptyTrash={emptyTrash}
+                onResetGuestData={resetGuestLocalData}
+                onTimezoneSync={updateCloudTimezone}
+                onThemeResolvedSync={syncThemePreference}
+                pwaInstall={pwaInstall}
+                onOpenInstallGuide={() => setInstallGuideOpen(true)}
+              />
+            )}
+
+            {currentView === 'account' && (
+              <AccountView
+                key="account"
+                syncStatus={syncStatus}
+                devices={devices}
+                currentDeviceId={currentDeviceId}
+                onBack={() => setCurrentView('main')}
+                onOpenAuth={openAuth}
                 onDisplayNameUpdated={updateCloudProfileName}
                 role={role}
                 isAdmin={isAdmin}
                 canBootstrapSuperAdmin={canBootstrapSuperAdmin}
                 onOpenAdminConsole={() => setCurrentView('admin')}
                 onBootstrapSuperAdmin={handleBootstrapSuperAdmin}
-                pwaInstall={pwaInstall}
-                onOpenInstallGuide={() => setInstallGuideOpen(true)}
               />
             )}
 
             {currentView === 'stats' && (
               platformConfig.features.statsEnabled ? (
                 <StatsView
+                  key="stats"
                   activities={activities}
                   completedSlots={completedSlots}
                   dailyPlans={dailyPlans}
@@ -836,10 +916,11 @@ export default function App() {
               )
             )}
 
-            {currentView === 'faq' && <FaqView onBack={() => setCurrentView('main')} />}
+            {currentView === 'faq' && <FaqView key="faq" onBack={() => setCurrentView('main')} />}
 
             {currentView === 'admin' && isAdmin && user && (
               <AdminConsole
+                key="admin"
                 currentUserUid={user.uid}
                 currentUserEmail={user.email || ''}
                 role={role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'ADMIN'}
@@ -851,6 +932,7 @@ export default function App() {
           </AnimatePresence>
         </main>
       </div>
+
       {isPipSupported && platformConfig.features.pipEnabled && (
         <PictureInPictureClock
           isEnabled={isPipEnabled}
@@ -859,6 +941,7 @@ export default function App() {
           currentTime={currentTime}
         />
       )}
+
       <AnimatePresence>
         {connectionStatusToast && <ConnectionStatusToast type={connectionStatusToast} />}
       </AnimatePresence>
@@ -871,7 +954,7 @@ export default function App() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 16 }}
-            className="fixed bottom-24 md:bottom-5 right-4 z-[90] max-w-sm rounded-2xl bg-card border shadow-xl p-4 flex items-center gap-3"
+            className="fixed bottom-20 md:bottom-5 right-4 z-[90] max-w-sm rounded-2xl bg-card border shadow-xl p-4 flex items-center gap-3"
           >
             <BrandAppIcon size="md" className="rounded-xl" />
             <div className="text-xs flex-1">

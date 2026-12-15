@@ -19,7 +19,11 @@
       (function () {
         try {
           var raw = window.localStorage.getItem('theme');
-          var theme = raw ? JSON.parse(raw) : 'light';
+          var mode = raw ? JSON.parse(raw) : 'light';
+          var theme = mode;
+          if (mode === 'system') {
+            theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          }
           if (theme !== 'dark' && theme !== 'light') theme = 'light';
           document.documentElement.classList.remove('light', 'dark');
           document.documentElement.classList.add(theme);

@@ -97,3 +97,39 @@ export function getDeviceLabel(): string {
   if (/Linux/i.test(ua)) return 'Linux';
   return 'Navigateur Web';
 }
+
+export function formatHourLabel(hour: number, timeFormat: '24h' | '12h' = '24h'): string {
+  const normalized = ((hour % 24) + 24) % 24;
+  if (timeFormat === '24h') {
+    return `${String(normalized).padStart(2, '0')}h`;
+  }
+  const period = normalized >= 12 ? 'PM' : 'AM';
+  const h12 = normalized % 12 === 0 ? 12 : normalized % 12;
+  return `${h12} ${period}`;
+}
+
+export function formatHourRangeLabel(hour: number, timeFormat: '24h' | '12h' = '24h'): string {
+  const start = ((hour % 24) + 24) % 24;
+  const end = (start + 1) % 24;
+  if (timeFormat === '24h') {
+    return `${String(start).padStart(2, '0')}h–${String(end).padStart(2, '0')}h`;
+  }
+  return `${formatHourLabel(start, '12h')} – ${formatHourLabel(end, '12h')}`;
+}
+
+export function formatClockDisplay(date: Date, timeFormat: '24h' | '12h' = '24h'): string {
+  if (timeFormat === '24h') {
+    return format(date, 'HH:mm');
+  }
+  return format(date, 'h:mm a');
+}
+
+export function getInitials(name: string): string {
+  const cleaned = name.trim();
+  if (!cleaned) return 'CF';
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return cleaned.slice(0, 2).toUpperCase();
+}

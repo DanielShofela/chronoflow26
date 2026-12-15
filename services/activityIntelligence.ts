@@ -3,6 +3,7 @@ import { fr } from 'date-fns/locale/fr';
 import type { Activity } from '../types';
 import { predefinedColors } from '../constants';
 import {
+  formatHourRangeLabel,
   getLocalDateKey,
   isActivityScheduledOnDate,
   parseLocalDateKey,
@@ -385,10 +386,8 @@ export interface ConflictAnalysis {
   slotBreakdowns: SlotConflictDetail[];
 }
 
-export function formatHourRange(hour: number): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const next = (hour + 1) % 24;
-  return `${pad(hour)}h–${pad(next)}h`;
+export function formatHourRange(hour: number, timeFormat: '24h' | '12h' = '24h'): string {
+  return formatHourRangeLabel(hour, timeFormat);
 }
 
 export function analyzeScheduleAvailability(params: {
@@ -399,6 +398,7 @@ export function analyzeScheduleAvailability(params: {
   specificDate: string;
   selectedSlots: number[];
   referenceToday?: Date;
+  timeFormat?: '24h' | '12h';
 }): ConflictAnalysis {
   const {
     activities,
@@ -408,6 +408,7 @@ export function analyzeScheduleAvailability(params: {
     specificDate,
     selectedSlots,
     referenceToday,
+    timeFormat = '24h',
   } = params;
 
   const baseToday = referenceToday ? new Date(referenceToday) : new Date();
@@ -517,7 +518,7 @@ export function analyzeScheduleAvailability(params: {
     if (occ && occ.occupiedEntries.length > 0) {
       slotBreakdowns.push({
         hour,
-        hourLabel: formatHourRange(hour),
+        hourLabel: formatHourRange(hour, timeFormat),
         isFullyOccupied: occ.state === 'full',
         conflicts: occ.occupiedEntries.map((entry) => ({
           date: entry.date,

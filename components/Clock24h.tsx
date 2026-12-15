@@ -3,6 +3,8 @@ import { motion } from 'framer-motion';
 import { format, isToday } from 'date-fns';
 import { fr } from 'date-fns/locale/fr';
 import type { Activity } from '../types';
+import { useAppPreferences } from '../contexts/AppPreferencesContext';
+import { formatClockDisplay } from '../utils';
 
 interface Clock24hProps {
   activities: Activity[];
@@ -16,6 +18,7 @@ interface Clock24hProps {
 export function Clock24h({ activities, completedSlots, selectedDate, onSlotToggle, currentTime, isPastDate }: Clock24hProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(380);
+  const { timeFormat } = useAppPreferences();
 
   useEffect(() => {
     const observer = new ResizeObserver(entries => {
@@ -150,10 +153,18 @@ export function Clock24h({ activities, completedSlots, selectedDate, onSlotToggl
                   <text
                     x={numX} y={numY}
                     textAnchor="middle" dominantBaseline="middle"
-                    className="font-bold fill-foreground"
-                    style={{ fontSize: Math.max(8, size * 0.037) }} // ~14px on 380px
+                    className="font-bold fill-foreground tabular-nums"
+                    style={{ fontSize: Math.max(8, size * (timeFormat === '12h' ? 0.031 : 0.037)) }}
                   >
-                    {i}
+                    {timeFormat === '24h'
+                      ? i
+                      : i === 0
+                      ? '12a'
+                      : i === 12
+                      ? '12p'
+                      : i > 12
+                      ? `${i - 12}p`
+                      : `${i}a`}
                   </text>
                 )}
               </g>
@@ -166,7 +177,14 @@ export function Clock24h({ activities, completedSlots, selectedDate, onSlotToggl
           <circle cx={center} cy={center} r={size * 0.17} fill="hsl(var(--background))" stroke="hsl(var(--border))" strokeWidth="1" />
           {showClockHand ? (
              <text textAnchor="middle" dominantBaseline="central" className="fill-foreground">
-                <tspan x={center} y={center - (size * 0.021)} className="font-bold tracking-tighter" style={{ fontSize: Math.max(24, size * 0.095) }}>{format(currentTime, 'HH:mm')}</tspan>
+                <tspan
+                  x={center}
+                  y={center - (size * 0.021)}
+                  className="font-bold tracking-tighter tabular-nums"
+                  style={{ fontSize: Math.max(18, size * (timeFormat === '12h' ? 0.072 : 0.095)) }}
+                >
+                  {formatClockDisplay(currentTime, timeFormat)}
+                </tspan>
                 <tspan x={center} y={center + (size * 0.047)} className="font-medium uppercase text-muted-foreground" style={{ fontSize: Math.max(8, size * 0.037) }}>{format(currentTime, 'eee dd MMM', { locale: fr })}</tspan>
             </text>
           ) : (

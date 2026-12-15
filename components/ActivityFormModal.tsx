@@ -5,9 +5,10 @@ import EmojiPicker, { Theme } from 'emoji-picker-react';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale/fr';
 import type { Activity } from '../types';
-import { cn, getLocalDateKey, isColorLight } from '../utils';
+import { cn, formatHourLabel, getLocalDateKey, isColorLight } from '../utils';
 import { predefinedColors } from '../constants';
 import { useTheme } from '../hooks/useTheme';
+import { useAppPreferences } from '../contexts/AppPreferencesContext';
 import {
   QUICK_EMOJIS,
   analyzeScheduleAvailability,
@@ -38,14 +39,14 @@ const reminderOptions = [
   { value: '60', label: '1 heure avant' },
 ];
 
-const dayLabels = [
-  { short: 'D', full: 'Dimanche' },
-  { short: 'L', full: 'Lundi' },
-  { short: 'M', full: 'Mardi' },
-  { short: 'M', full: 'Mercredi' },
-  { short: 'J', full: 'Jeudi' },
-  { short: 'V', full: 'Vendredi' },
-  { short: 'S', full: 'Samedi' },
+const dayDefs = [
+  { dayIndex: 0, short: 'D', full: 'Dimanche' },
+  { dayIndex: 1, short: 'L', full: 'Lundi' },
+  { dayIndex: 2, short: 'M', full: 'Mardi' },
+  { dayIndex: 3, short: 'M', full: 'Mercredi' },
+  { dayIndex: 4, short: 'J', full: 'Jeudi' },
+  { dayIndex: 5, short: 'V', full: 'Vendredi' },
+  { dayIndex: 6, short: 'S', full: 'Samedi' },
 ];
 
 export function ActivityFormModal({
@@ -91,8 +92,16 @@ export function ActivityFormModal({
   const [notifCapabilities, setNotifCapabilities] = useState(() => getNotificationCapabilities());
 
   const { theme } = useTheme();
+  const { timeFormat, firstDayOfWeek } = useAppPreferences();
   const emojiPickerRef = useRef<HTMLDivElement>(null);
   const colorInputRef = useRef<HTMLInputElement>(null);
+
+  const orderedDays = useMemo(() => {
+    if (firstDayOfWeek === 1) {
+      return [...dayDefs.slice(1), dayDefs[0]];
+    }
+    return dayDefs;
+  }, [firstDayOfWeek]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -125,6 +134,7 @@ export function ActivityFormModal({
         days: formData.days,
         specificDate: formData.specificDate || getLocalDateKey(),
         selectedSlots: formData.slots,
+        timeFormat,
       }),
     [
       existingActivities,
@@ -133,6 +143,7 @@ export function ActivityFormModal({
       formData.days,
       formData.specificDate,
       formData.slots,
+      timeFormat,
     ]
   );
 
@@ -514,16 +525,16 @@ export function ActivityFormModal({
                     </button>
                   </div>
                   <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
-                    {dayLabels.map((day, index) => (
+                    {orderedDays.map((day) => (
                       <button
                         key={day.full}
                         type="button"
-                        onClick={() => toggleDay(index)}
+                        onClick={() => toggleDay(day.dayIndex)}
                         aria-label={day.full}
-                        aria-pressed={formData.days.includes(index)}
+                        aria-pressed={formData.days.includes(day.dayIndex)}
                         className={cn(
                           'min-h-[44px] font-bold text-sm rounded-xl transition-colors',
-                          formData.days.includes(index)
+                          formData.days.includes(day.dayIndex)
                             ? 'bg-primary text-primary-foreground shadow-xs'
                             : 'bg-muted hover:bg-muted/80 text-foreground'
                         )}
@@ -564,7 +575,9 @@ export function ActivityFormModal({
           {/* 24h Slot Picker with Visual Occupancy & Accessibility */}
           <div className="space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <label className="text-sm font-medium">Créneaux horaires (0h–23h)</label>
+              <label className="text-sm font-medium">
+                {timeFormat === '24h' ? 'Créneaux horaires (0h–23h)' : 'Créneaux horaires (12 AM–11 PM)'}
+              </label>
               <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-xs bg-muted border" aria-hidden="true" />
@@ -587,15 +600,16 @@ export function ActivityFormModal({
                 const occ = conflictAnalysis.hourMap[hour];
                 const primary = occ?.primaryActivity;
                 const state = occ?.state || 'free';
+                const rangeLabel = formatHourRange(hour, timeFormat);
 
                 const tooltipText =
                   state === 'free'
-                    ? `${formatHourRange(hour)} · Disponible`
+                    ? `${rangeLabel} · Disponible`
                     : state === 'full' && primary
-                    ? `${formatHourRange(hour)} · Occupé par ${primary.icon} ${primary.name}`
+                    ? `${rangeLabel} · Occupé par ${primary.icon} ${primary.name}`
                     : primary
-                    ? `${formatHourRange(hour)} · Partiellement occupé (${primary.icon} ${primary.name})`
-                    : `${formatHourRange(hour)}`;
+                    ? `${rangeLabel} · Partiellement occupé (${primary.icon} ${primary.name})`
+                    : `${rangeLabel}`;
 
                 let customStyle: React.CSSProperties | undefined;
                 if (!isSelected && primary) {
@@ -640,7 +654,7 @@ export function ActivityFormModal({
                         'border-dashed border-2 text-foreground hover:opacity-90'
                     )}
                   >
-                    <span className="leading-none">{String(hour).padStart(2, '0')}h</span>
+                    <span className="leading-none">{formatHourLabel(hour, timeFormat)}</span>
                     {primary && (
                       <span className="text-[11px] leading-none mt-1" aria-hidden="true">
                         {primary.icon}
@@ -660,7 +674,7 @@ export function ActivityFormModal({
               {inspectedOccupancy ? (
                 <div className="space-y-0.5">
                   <div className="font-semibold text-foreground tabular-nums">
-                    {formatHourRange(inspectedOccupancy.hour)} ·{' '}
+                    {formatHourRange(inspectedOccupancy.hour, timeFormat)} ·{' '}
                     {inspectedOccupancy.state === 'free'
                       ? 'Disponible sur toutes les dates sélectionnées'
                       : inspectedOccupancy.state === 'full'

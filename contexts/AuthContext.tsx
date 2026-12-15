@@ -38,6 +38,7 @@ interface AuthContextValue {
   resendVerificationEmail: () => Promise<void>;
   refreshUser: () => Promise<boolean>;
   updateDisplayName: (displayName: string) => Promise<void>;
+  updatePhotoURL: (photoURL: string | null) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccount: (currentPassword?: string) => Promise<void>;
@@ -134,6 +135,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser({ ...auth.currentUser } as User);
   }, []);
 
+  const updatePhotoURL = useCallback(async (photoURL: string | null) => {
+    if (!auth.currentUser) throw new Error('Aucun utilisateur connecté.');
+    await firebaseUpdateProfile(auth.currentUser, { photoURL: photoURL || '' });
+    setUser({ ...auth.currentUser } as User);
+  }, []);
+
   const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
     const currentUser = auth.currentUser;
     if (!currentUser || !currentUser.email) {
@@ -221,6 +228,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         resendVerificationEmail,
         refreshUser,
         updateDisplayName,
+        updatePhotoURL,
         changePassword,
         signOut,
         deleteAccount,

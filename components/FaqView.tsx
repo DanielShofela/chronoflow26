@@ -5,7 +5,8 @@ import { cn } from '../utils';
 import { BrandLogo } from './BrandLogo';
 
 interface FaqViewProps {
-  onBack: () => void;
+  onBack?: () => void;
+  embedded?: boolean;
 }
 
 const faqData = [
@@ -15,19 +16,19 @@ const faqData = [
   },
   {
     question: "Comment ajouter ou modifier une activité ?",
-    answer: "Allez dans les Paramètres (icône ⚙️). Utilisez le formulaire pour ajouter une nouvelle activité ou cliquez sur le crayon (✏️) sur une activité existante pour la modifier. Vous pouvez y définir son nom, son icône, sa couleur, ses horaires et sa récurrence."
+    answer: "Ouvrez l'espace Activités depuis la navigation. Cliquez sur « Nouvelle activité » pour en créer une, ou sur le crayon d'une activité existante pour ajuster son nom, son icône, sa couleur, ses horaires et sa récurrence."
   },
   {
     question: "Comment créer une activité pour une seule date au lieu qu'elle se répète ?",
-    answer: "Lors de la création ou de la modification d'une activité, sous la section 'Répétition', sélectionnez 'Date unique'. Un calendrier apparaîtra pour vous permettre de choisir la date exacte de l'activité."
+    answer: "Lors de la création ou de la modification d'une activité, sous la section 'Répétition et dates', sélectionnez 'Date unique'. Un sélecteur de date apparaîtra pour choisir le jour exact."
   },
   {
-    question: "Où puis-je trouver mes activités archivées ?",
-    answer: "Allez dans les Paramètres (icône ⚙️). Vous y trouverez des onglets pour basculer entre vos activités 'Actives' et 'Archivées'. Dans l'onglet 'Archivées', vous pouvez désarchiver ou supprimer définitivement une activité."
+    question: "Où retrouver mes activités archivées ou supprimées ?",
+    answer: "Dans l'espace Activités, utilisez les onglets Actives, Archivées et Supprimées. Vous pouvez restaurer une activité archivée ou récupérée depuis la corbeille locale à tout moment, sans modifier votre historique passé."
   },
   {
     question: "Comment puis-je activer les rappels pour une activité ?",
-    answer: "Lors de la création ou modification d'une activité, utilisez le menu déroulant 'Rappel' pour choisir quand vous souhaitez être notifié. Assurez-vous d'avoir autorisé les notifications pour l'application dans les Préférences des Paramètres."
+    answer: "Lors de la création ou modification d'une activité, choisissez un délai dans 'Rappel système'. Vérifiez également dans Paramètres → Notifications que l'autorisation système et les rappels globaux sont activés."
   },
   {
     question: "Pourquoi mes activités terminées se déplacent-elles en bas de la liste ?",
@@ -35,19 +36,19 @@ const faqData = [
   },
   {
     question: "Comment consulter mes statistiques ?",
-    answer: "Cliquez sur l'icône de graphique (📊) dans la navigation pour accéder à la page des statistiques. Vous pourrez y visualiser vos données par jour, semaine, mois ou année."
+    answer: "Ouvrez l'espace Statistiques depuis la navigation pour analyser votre temps prévu et réalisé par jour, semaine, mois ou année."
   },
   {
     question: "Comment utiliser l'horloge flottante (Picture-in-Picture) ?",
-    answer: "Cliquez sur l'icône en forme de punaise (📌) dans l'en-tête (sur ordinateur). Cela affichera une mini-horloge dans une fenêtre flottante, vous permettant de suivre votre journée tout en utilisant d'autres applications."
+    answer: "Activez l'horloge flottante depuis Paramètres → Apparence ou via l'icône dédiée lorsqu'elle est prise en charge par votre navigateur sur ordinateur."
   },
   {
     question: "Comment installer l'application sur mon appareil ?",
-    answer: "Rendez-vous dans Paramètres → Installer ChronoFlow pour lancer l'installation directe (Android, Windows, macOS, Linux) ou consulter le guide adapté à votre appareil (notamment Safari sur iPhone et iPad)."
+    answer: "Rendez-vous dans Paramètres → Installation pour lancer l'installation directe (Android, Windows, macOS, Linux) ou consulter le guide adapté à votre appareil (notamment Safari sur iPhone et iPad)."
   },
   {
-    question: "Les données sont-elles sauvegardées si je ferme mon navigateur ?",
-    answer: "Oui, toutes vos activités et vos créneaux complétés sont automatiquement sauvegardés dans le stockage local de votre navigateur. Vous retrouverez tout à votre prochaine visite."
+    question: "Mes données sont-elles conservées si je ferme mon navigateur ?",
+    answer: "Oui. En mode invité, vos données sont sauvegardées localement dans votre navigateur. Avec un compte vérifié, elles sont synchronisées dans le cloud et accessibles sur tous vos appareils."
   },
 ];
 
@@ -75,7 +76,7 @@ const itemVariants: Variants = {
   },
 };
 
-export function FaqView({ onBack }: FaqViewProps) {
+export function FaqView({ onBack, embedded = false }: FaqViewProps) {
   const [expandedIndex, setExpandedIndex] = useState<number | null>(0);
   const [feedback, setFeedback] = useState('');
   const [rating, setRating] = useState(0);
@@ -132,20 +133,25 @@ export function FaqView({ onBack }: FaqViewProps) {
 
   return (
     <motion.div
-      className="space-y-6 max-w-4xl mx-auto"
-      initial={{ opacity: 0, x: 20 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -20 }}
+      className={cn('space-y-6', !embedded && 'max-w-4xl mx-auto')}
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -12 }}
+      transition={{ duration: 0.18 }}
     >
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <button onClick={onBack} className="p-2 rounded-lg hover:bg-muted transition-colors" aria-label="Retour">
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <h2 className="text-2xl font-bold">Aide et FAQ</h2>
+      {!embedded && (
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            {onBack && (
+              <button onClick={onBack} className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-muted transition-colors" aria-label="Retour">
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+            )}
+            <h2 className="text-2xl font-bold">Aide et FAQ</h2>
+          </div>
+          <BrandLogo size="sm" className="hidden sm:inline-flex" />
         </div>
-        <BrandLogo size="sm" className="hidden sm:inline-flex" />
-      </div>
+      )}
 
       <motion.div
         className="border rounded-lg bg-card overflow-hidden"

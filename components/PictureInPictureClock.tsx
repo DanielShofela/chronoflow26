@@ -1,7 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import { format } from 'date-fns';
-import type { Activity } from '../types';
+import type { Activity, TimeFormat } from '../types';
 import { useTheme } from '../hooks/useTheme';
+import { useAppPreferences } from '../contexts/AppPreferencesContext';
+import { formatClockDisplay } from '../utils';
 
 interface PictureInPictureClockProps {
   isEnabled: boolean;
@@ -15,7 +17,8 @@ const drawClock = (
   size: number,
   theme: string,
   activities: Activity[],
-  currentTime: Date
+  currentTime: Date,
+  timeFormat: TimeFormat
 ) => {
   const center = size / 2;
   const activityRadius = size * 0.4;
@@ -66,8 +69,8 @@ const drawClock = (
   ctx.fillStyle = fgColor;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `bold ${size * 0.18}px sans-serif`;
-  ctx.fillText(format(currentTime, 'HH:mm'), center, center);
+  ctx.font = `bold ${size * (timeFormat === '12h' ? 0.13 : 0.18)}px sans-serif`;
+  ctx.fillText(formatClockDisplay(currentTime, timeFormat), center, center);
 };
 
 
@@ -75,6 +78,7 @@ export function PictureInPictureClock({ isEnabled, onToggle, activities, current
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const { theme } = useTheme();
+  const { timeFormat } = useAppPreferences();
 
   const size = 256;
 
@@ -85,13 +89,13 @@ export function PictureInPictureClock({ isEnabled, onToggle, activities, current
     if (!ctx) return;
 
     const intervalId = setInterval(() => {
-      drawClock(ctx, size, theme, activities, new Date());
+      drawClock(ctx, size, theme, activities, new Date(), timeFormat);
     }, 1000);
 
-    drawClock(ctx, size, theme, activities, currentTime);
+    drawClock(ctx, size, theme, activities, currentTime, timeFormat);
 
     return () => clearInterval(intervalId);
-  }, [theme, activities, currentTime, size]);
+  }, [theme, activities, currentTime, size, timeFormat]);
 
   useEffect(() => {
     const video = videoRef.current;

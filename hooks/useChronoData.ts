@@ -22,6 +22,7 @@ import type {
   CompletedSlot,
   CompletedSlotEntry,
   DailyRecord,
+  DeletedActivityEntry,
   DeviceInfo,
   SyncStatus,
   UserPreferences,
@@ -53,12 +54,60 @@ export function useChronoData() {
   );
   const [localShowVerse, setLocalShowVerse] = useLocalStorage<boolean>('showVerse', true);
   const [localShowOnboarding, setLocalShowOnboarding] = useLocalStorage<boolean>('showOnboarding', true);
+  const [localNotificationsEnabled, setLocalNotificationsEnabled] = useLocalStorage<boolean>(
+    'notificationsEnabled',
+    true
+  );
 
   // --- Cloud State ---
   const [cloudActivities, setCloudActivities] = useState<Activity[]>([]);
   const [cloudDailyRecords, setCloudDailyRecords] = useState<Record<string, DailyRecord>>({});
   const [cloudPreferences, setCloudPreferences] = useState<UserPreferences | null>(null);
+  const [cloudTimezone, setCloudTimezone] = useState<string | null>(null);
   const [cloudDevices, setCloudDevices] = useState<DeviceInfo[]>([]);
+
+  const currentDeviceId = useMemo(() => getOrCreateDeviceId(), []);
+  const trashScope = isCloudReady && user ? user.uid : 'guest';
+  const trashStorageKey = `chronoflow_trash_${trashScope}`;
+
+  const [deletedActivities, setDeletedActivities] = useState<DeletedActivityEntry[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem(trashStorageKey);
+      const parsed = raw ? (JSON.parse(raw) as DeletedActivityEntry[]) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem(trashStorageKey);
+      const parsed = raw ? (JSON.parse(raw) as DeletedActivityEntry[]) : [];
+      setDeletedActivities(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      setDeletedActivities([]);
+    }
+  }, [trashStorageKey]);
+
+  const persistTrash = useCallback(
+    (updater: (prev: DeletedActivityEntry[]) => DeletedActivityEntry[]) => {
+      setDeletedActivities((prev) => {
+        const next = updater(prev);
+        if (typeof window !== 'undefined') {
+          try {
+            window.localStorage.setItem(trashStorageKey, JSON.stringify(next));
+          } catch {
+            // Ignore storage quota errors
+          }
+        }
+        return next;
+      });
+    },
+    [trashStorageKey]
+  );
 
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -118,15 +167,22 @@ export function useChronoData() {
           const profileRef = doc(db, `users/${uid}/profile`, 'main');
           const profileSnap = await getDoc(profileRef);
           if (!profileSnap.exists()) {
+            const detectedTz = getUserTimezone();
             await setDoc(profileRef, {
               uid,
               email: user.email ?? null,
               displayName: (user.displayName || user.email?.split('@')[0] || 'Utilisateur').slice(0, 80),
-              timezone: getUserTimezone(),
+              timezone: detectedTz,
               schemaVersion: 2,
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             });
+            setCloudTimezone(detectedTz);
+          } else {
+            const pData = profileSnap.data();
+            if (typeof pData.timezone === 'string' && pData.timezone) {
+              setCloudTimezone(pData.timezone);
+            }
           }
 
           const prefRef = doc(db, `users/${uid}/settings`, 'preferences');
@@ -291,11 +347,21 @@ export function useChronoData() {
         const list: DeviceInfo[] = [];
         snap.forEach((docSnap) => {
           const d = docSnap.data();
+          const lastSeenMs =
+            d.lastSeenAt && typeof d.lastSeenAt.toMillis === 'function'
+              ? d.lastSeenAt.toMillis()
+              : undefined;
           list.push({
             deviceId: d.deviceId,
             label: d.label,
             isStandalonePwa: Boolean(d.isStandalonePwa),
+            lastSeenAt: lastSeenMs,
           });
+        });
+        list.sort((a, b) => {
+          if (a.deviceId === currentDeviceId) return -1;
+          if (b.deviceId === currentDeviceId) return 1;
+          return (b.lastSeenAt || 0) - (a.lastSeenAt || 0);
         });
         setCloudDevices(list);
       },
@@ -353,6 +419,10 @@ export function useChronoData() {
 
   const showVerse = isCloudReady && cloudPreferences ? cloudPreferences.showVerse : localShowVerse;
   const showOnboarding = isCloudReady ? false : localShowOnboarding;
+  const notificationsEnabled =
+    isCloudReady && cloudPreferences
+      ? cloudPreferences.notificationsEnabled
+      : localNotificationsEnabled;
 
   const syncStatus: SyncStatus = useMemo(() => {
     if (!isCloudReady) return 'guest';
@@ -737,6 +807,86 @@ export function useChronoData() {
     [isCloudReady, user]
   );
 
+  const setNotificationsEnabled = useCallback(
+    async (value: boolean) => {
+      setLocalNotificationsEnabled(value);
+      if (!isCloudReady || !user) return;
+      const uid = user.uid;
+      try {
+        await updateDoc(doc(db, `users/${uid}/settings`, 'preferences'), {
+          notificationsEnabled: value,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/settings/preferences`);
+      }
+    },
+    [isCloudReady, user, setLocalNotificationsEnabled]
+  );
+
+  const updateCloudTimezone = useCallback(
+    async (timezone: string) => {
+      const cleanTz = timezone.trim().slice(0, 64) || getUserTimezone();
+      setCloudTimezone(cleanTz);
+      if (!isCloudReady || !user) return;
+      const uid = user.uid;
+      try {
+        await updateDoc(doc(db, `users/${uid}/profile`, 'main'), {
+          timezone: cleanTz,
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Non-blocking if profile not initialized yet
+      }
+    },
+    [isCloudReady, user]
+  );
+
+  const moveActivityToTrash = useCallback(
+    async (activityId: string) => {
+      const target = activities.find((a) => a.id === activityId);
+      if (!target) return;
+      persistTrash((prev) => [
+        { activity: target, deletedAt: Date.now() },
+        ...prev.filter((entry) => entry.activity.id !== activityId),
+      ]);
+      await deleteActivity(activityId);
+    },
+    [activities, deleteActivity, persistTrash]
+  );
+
+  const restoreActivityFromTrash = useCallback(
+    async (activityId: string) => {
+      const entry = deletedActivities.find((item) => item.activity.id === activityId);
+      if (!entry) return;
+      await saveActivity({
+        ...entry.activity,
+        isArchived: false,
+        clientUpdatedAt: Date.now(),
+      });
+      persistTrash((prev) => prev.filter((item) => item.activity.id !== activityId));
+    },
+    [deletedActivities, saveActivity, persistTrash]
+  );
+
+  const permanentlyDeleteFromTrash = useCallback(
+    (activityId: string) => {
+      persistTrash((prev) => prev.filter((item) => item.activity.id !== activityId));
+    },
+    [persistTrash]
+  );
+
+  const emptyTrash = useCallback(() => {
+    persistTrash(() => []);
+  }, [persistTrash]);
+
+  const resetGuestLocalData = useCallback(() => {
+    setLocalActivities(defaultActivities);
+    setLocalCompletedSlots([]);
+    setLocalDailyPlans({});
+    persistTrash(() => []);
+  }, [setLocalActivities, setLocalCompletedSlots, setLocalDailyPlans, persistTrash]);
+
   const getPlannedActivitiesForDate = useCallback(
     (date: Date): Activity[] => {
       const dateKey = getLocalDateKey(date);
@@ -751,22 +901,33 @@ export function useChronoData() {
 
   return {
     activities,
+    deletedActivities,
     completedSlots,
     dailyPlans,
     dailyRecordsMap: cloudDailyRecords,
     showVerse,
     showOnboarding,
+    notificationsEnabled,
+    cloudTimezone,
     syncStatus,
     devices: cloudDevices,
+    currentDeviceId,
     saveActivity,
     archiveActivity,
     deleteActivity,
+    moveActivityToTrash,
+    restoreActivityFromTrash,
+    permanentlyDeleteFromTrash,
+    emptyTrash,
+    resetGuestLocalData,
     toggleSlot,
     ensurePastDaySnapshot,
     syncTodayPlanSnapshot,
     setShowVerse,
     setShowOnboarding,
+    setNotificationsEnabled,
     updateCloudProfileName,
+    updateCloudTimezone,
     syncThemePreference,
     getPlannedActivitiesForDate,
     parseLocalDateKey,

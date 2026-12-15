@@ -8,6 +8,7 @@ import {
   endOfYear,
   format,
   isWithinInterval,
+  startOfWeek,
 } from 'date-fns';
 import { fr } from 'date-fns/locale/fr';
 import { motion } from 'framer-motion';
@@ -35,6 +36,7 @@ import {
   parseLocalDateKey,
   resolveActivityForSlot,
 } from '../utils';
+import { useAppPreferences } from '../contexts/AppPreferencesContext';
 
 interface Interval {
   start: Date;
@@ -54,7 +56,7 @@ type Period = 'day' | 'week' | 'month' | 'year';
 const StatCard = ({ title, value }: { title: string; value: string | number }) => (
   <div className="p-4 rounded-xl border bg-card">
     <p className="text-sm text-muted-foreground">{title}</p>
-    <p className="text-2xl font-bold truncate">{value}</p>
+    <p className="text-2xl font-bold truncate tabular-nums">{value}</p>
   </div>
 );
 
@@ -85,27 +87,22 @@ export function StatsView({
   onBack,
 }: StatsViewProps) {
   const [period, setPeriod] = useState<Period>('day');
+  const { firstDayOfWeek } = useAppPreferences();
 
   const stats = useMemo(() => {
-    const options = { locale: fr };
+    const options = { locale: fr, weekStartsOn: firstDayOfWeek };
     let interval: Interval;
     let periodTitle: string;
     let trendChartType: 'bar' | 'line' = 'bar';
     const todayKey = getLocalDateKey();
 
-    const getStartOfWeek = (date: Date): Date => {
-      const d = new Date(date);
-      const day = d.getDay();
-      const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-      const start = new Date(d.setDate(diff));
-      start.setHours(0, 0, 0, 0);
-      return start;
-    };
-
     switch (period) {
       case 'week':
-        interval = { start: getStartOfWeek(selectedDate), end: endOfWeek(selectedDate, options) };
-        periodTitle = `Semaine du ${format(interval.start, 'd MMM')} au ${format(interval.end, 'd MMM yyyy', options)}`;
+        interval = {
+          start: startOfWeek(selectedDate, options),
+          end: endOfWeek(selectedDate, options),
+        };
+        periodTitle = `Semaine du ${format(interval.start, 'd MMM', options)} au ${format(interval.end, 'd MMM yyyy', options)}`;
         break;
       case 'month':
         interval = {
@@ -353,7 +350,7 @@ export function StatsView({
       trendChartType,
       streakData,
     };
-  }, [period, selectedDate, activities, completedSlots, dailyPlans]);
+  }, [period, selectedDate, activities, completedSlots, dailyPlans, firstDayOfWeek]);
 
   if (!stats) return null;
   const hasData = stats.totalCompleted > 0;
